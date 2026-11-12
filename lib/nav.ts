@@ -4,10 +4,12 @@ import {
     ClipboardList,
     Container,
     FileText,
+    Globe,
     LayoutDashboard,
     MapPinned,
     Package,
     Settings,
+    ShoppingBag,
     ShoppingCart,
     Tags,
     Truck,
@@ -71,6 +73,24 @@ export const NAV_SECTIONS: NavSection[] = [
                 url: '/invoices',
                 icon: FileText,
                 perm: 'invoices:view',
+            },
+        ],
+    },
+    {
+        // Read-only views of the storefront's orders and carts.
+        label: 'Web Store',
+        items: [
+            {
+                title: 'Web Orders',
+                url: '/web-orders',
+                icon: Globe,
+                adminOnly: true,
+            },
+            {
+                title: 'Web Carts',
+                url: '/web-carts',
+                icon: ShoppingBag,
+                adminOnly: true,
             },
         ],
     },
