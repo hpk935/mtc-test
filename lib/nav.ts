@@ -54,6 +54,12 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Sales',
         items: [
             {
+                title: 'Customers',
+                url: '/customers',
+                icon: Users,
+                perm: 'customers:view',
+            },
+            {
                 title: 'Orders',
                 url: '/orders',
                 icon: ShoppingCart,
@@ -64,12 +70,6 @@ export const NAV_SECTIONS: NavSection[] = [
                 url: '/invoices',
                 icon: FileText,
                 perm: 'invoices:view',
-            },
-            {
-                title: 'Customers',
-                url: '/customers',
-                icon: Users,
-                perm: 'customers:view',
             },
         ],
     },
