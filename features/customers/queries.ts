@@ -1,10 +1,93 @@
-import { ilike, or, and, count, asc, eq, sql } from 'drizzle-orm';
+import { ilike, or, and, count, asc, eq, sql, type SQL } from 'drizzle-orm';
 import db from '@/lib/db';
 import { customers, shipToAddresses } from './schema';
 import { users } from '@/features/users/schema';
 import type { AccountStatus } from './constants';
 
 const PAGE_SIZE_DEFAULT = 20;
+
+// A number needs this many digits before it is compared to phone and fax, so
+// "99" in "99 CENTS" doesn't match every phone containing 99.
+const MIN_PHONE_DIGITS = 3;
+
+const PHONE_SHAPED = /^[\d()+.-]+$/;
+
+function escapeLike(value: string) {
+    return value.replace(/[\\%_]/g, '\\$&');
+}
+
+// Phone or fax matches typed digits when it contains them ("650 343"), or
+// when they end with it: the number typed with a country code, as in
+// "+1 650 343 6853" for a stored 6503436853. Only a stored number of 7+
+// digits (the shortest the app accepts) counts for that, so "N/A" or an
+// empty fax doesn't match everything.
+function phoneMatches(digits: string): SQL {
+    return or(
+        ...[customers.mainPhone, customers.faxNumber].map((column) => {
+            const stored = sql`regexp_replace(coalesce(${column}, ''), '\\D', '', 'g')`;
+            return sql`(${stored} like ${`%${digits}%`} or (length(${stored}) >= 7 and ${digits} like ('%' || ${stored})))`;
+        }),
+    )!;
+}
+
+// Every word must match some field, so "reno 89502" narrows to Reno
+// customers in that zip. Phones are compared digits-only on both sides, since
+// they are stored as digits (legacy rows may still be formatted) and typed
+// any way: "(650) 343-6853", "650-343-6853" and "6503436853" all match. A
+// search that is all phone number is also matched as one number, so a
+// country code like "+1 650 343 6853" or "+44 20 7946 0958" doesn't stop it.
+function customerSearchCondition(search: string): SQL | undefined {
+    const words = search
+        .trim()
+        .split(/\s+/)
+        .filter((word) => /[\p{L}\p{N}]/u.test(word));
+    if (words.length === 0) return undefined;
+
+    const byWord = and(
+        ...words.map((word) => {
+            const pattern = `%${escapeLike(word)}%`;
+            const fields: SQL[] = [
+                ilike(customers.customerName, pattern),
+                ilike(customers.customerNumber, pattern),
+                ilike(customers.primaryContactName, pattern),
+                ilike(customers.mainEmail, pattern),
+                ilike(customers.billingAddress1, pattern),
+                ilike(customers.billingAddress2, pattern),
+                ilike(customers.billingCity, pattern),
+                ilike(customers.billingPostalCode, pattern),
+                // State codes match whole, so "c" doesn't pull in CA, CT, NC…
+                ilike(customers.billingStateCode, escapeLike(word)),
+            ];
+            const digits = word.replace(/\D/g, '');
+            if (PHONE_SHAPED.test(word) && digits.length >= MIN_PHONE_DIGITS) {
+                fields.push(phoneMatches(digits));
+            }
+            return or(...fields)!;
+        }),
+    )!;
+
+    const allDigits = search.replace(/\D/g, '');
+    const isOnePhoneNumber =
+        words.length > 1 &&
+        words.every((word) => PHONE_SHAPED.test(word)) &&
+        allDigits.length >= MIN_PHONE_DIGITS;
+    return isOnePhoneNumber ? or(byWord, phoneMatches(allDigits)) : byWord;
+}
+
+// Best matches first: the exact customer #, then names starting with the
+// search, then any name or # containing it, then matches on other fields.
+// The pickers built on this show only a few rows, and a customer named Reno
+// shouldn't be pushed off them by customers who are merely in Reno.
+function searchRank(search: string): SQL {
+    const term = escapeLike(search.trim());
+    return sql`case
+        when ${customers.customerNumber} ilike ${term} then 0
+        when ${customers.customerName} ilike ${`${term}%`} then 1
+        when ${customers.customerName} ilike ${`%${term}%`}
+            or ${customers.customerNumber} ilike ${`%${term}%`} then 2
+        else 3
+    end`;
+}
 
 export async function getCustomers({
     search,
@@ -25,15 +108,9 @@ export async function getCustomers({
         conditions.push(eq(customers.accountStatus, status));
     }
 
-    if (search) {
-        conditions.push(
-            or(
-                ilike(customers.customerName, `%${search}%`),
-                ilike(customers.customerNumber, `%${search}%`),
-                ilike(customers.billingPostalCode, `%${search}%`),
-                ilike(customers.primaryContactName, `%${search}%`),
-            )!,
-        );
+    const searchCondition = search ? customerSearchCondition(search) : undefined;
+    if (searchCondition) {
+        conditions.push(searchCondition);
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -52,7 +129,12 @@ export async function getCustomers({
             })
             .from(customers)
             .where(whereClause)
-            .orderBy(asc(customers.customerName))
+            .orderBy(
+                ...(search && searchCondition ? [searchRank(search)] : []),
+                asc(customers.customerName),
+                // Names repeat; a unique last key keeps pages from overlapping.
+                asc(customers.customerNumber),
+            )
             .limit(pageSize)
             .offset(offset),
         db.select({ total: count() }).from(customers).where(whereClause),

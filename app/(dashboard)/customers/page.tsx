@@ -47,7 +47,7 @@ export default async function CustomersPage({
 
       <Suspense fallback={null}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <DataTableSearch placeholder="Name, contact, zip, or customer #..." />
+          <DataTableSearch placeholder="Name, phone, city, zip, email, customer #..." />
           <DataTableFilter
             options={STATUS_OPTIONS}
             paramName="status"
