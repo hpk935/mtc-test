@@ -15,7 +15,10 @@ import { formatCurrency } from '@/lib/utils';
 import { createPurchaseOrder, updatePurchaseOrderDraft } from '../actions';
 import type { ActionResult } from '@/types';
 import { navigationProgress } from '@/lib/navigation-progress';
-import { bestProductMatchIndex } from '@/lib/product-search';
+import {
+  ProductSearchInput,
+  type ProductSearchResult,
+} from '@/features/products/components/product-search-input';
 
 type VendorOption = { id: number; vendorCode: string; name: string };
 
@@ -27,36 +30,32 @@ function OptionalTag() {
   );
 }
 
-type ProductResult = {
-  productId: number;
-  itemNumber: string;
-  description: string;
-  landedCost: string;
-};
-
-async function fetchProducts(query: string): Promise<ProductResult[] | null> {
-  const res = await fetch(
-    `/api/products?search=${encodeURIComponent(query)}&pageSize=10`,
-  );
-  if (!res.ok) return null;
-  const json = await res.json();
-  if (!json.success) return null;
-  return (json.data.products as Array<Record<string, unknown>>).map((p) => ({
-    productId: Number(p.productId),
-    itemNumber: String(p.itemNumber),
-    description: String(p.description),
-    landedCost: String((p as { landedCost?: string }).landedCost ?? '0'),
-  }));
-}
+// Item # | Description | Qty | Unit Cost | Line Total | remove
+const LINE_GRID =
+  'grid grid-cols-[minmax(120px,1fr)_minmax(160px,2fr)_88px_104px_104px_36px] gap-3';
 
 type Line = {
   key: string;
-  productId: number;
+  // null while the row's product box is empty or being retyped.
+  productId: number | null;
   itemNumber: string;
   description: string;
   qtyOrdered: number;
   unitCost: string;
 };
+
+type PickedLine = Line & { productId: number };
+
+function emptyLine(): Line {
+  return {
+    key: Math.random().toString(36).slice(2, 10),
+    productId: null,
+    itemNumber: '',
+    description: '',
+    qtyOrdered: 0,
+    unitCost: '',
+  };
+}
 
 type ExistingItem = {
   productId: number;
@@ -116,8 +115,8 @@ export function PurchaseOrderForm({
     purchaseOrder?.vendorInvoiceNumber ?? '',
   );
 
-  const [lines, setLines] = useState<Line[]>(
-    purchaseOrder
+  const [lines, setLines] = useState<Line[]>(() =>
+    purchaseOrder?.items.length
       ? purchaseOrder.items.map((i, idx) => ({
           key: `existing-${idx}`,
           productId: i.productId,
@@ -126,152 +125,55 @@ export function PurchaseOrderForm({
           qtyOrdered: i.qtyOrdered,
           unitCost: i.unitCost,
         }))
-      : [],
+      : [emptyLine()],
   );
-
-  // Product search
-  const [search, setSearch] = useState('');
-  const [results, setResults] = useState<ProductResult[]>([]);
-  // The query `results` were fetched for, so a Tab pressed before the
-  // debounced search lands doesn't add a product from an older query.
-  const [resultsQuery, setResultsQuery] = useState('');
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const [searching, setSearching] = useState(false);
-  // Bumped on every search and every pick; a response whose number is no
-  // longer current is dropped.
-  const requestSeq = useRef(0);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const qtyRefs = useRef(new Map<string, HTMLInputElement>());
 
-  useEffect(() => {
-    const q = search.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setResultsQuery('');
-      setHighlightedIndex(-1);
-      return;
-    }
-    const seq = ++requestSeq.current;
-    const timer = window.setTimeout(async () => {
-      setSearching(true);
-      try {
-        const products = await fetchProducts(q);
-        if (seq !== requestSeq.current || !products) return;
-        setResults(products);
-        setResultsQuery(q);
-        setHighlightedIndex(bestProductMatchIndex(products, q));
-      } finally {
-        if (seq === requestSeq.current) setSearching(false);
-      }
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [search]);
+  const addLine = () => setLines((prev) => [...prev, emptyLine()]);
 
-  function addLine(p: ProductResult) {
-    const existing = lines.find((l) => l.productId === p.productId);
-    const key = existing?.key ?? `new-${Date.now()}-${p.productId}`;
-    if (!existing) {
-      setLines((prev) =>
-        prev.some((l) => l.productId === p.productId)
-          ? prev
-          : [
-              ...prev,
-              {
-                key,
-                productId: p.productId,
-                itemNumber: p.itemNumber,
-                description: p.description,
-                qtyOrdered: 0,
-                unitCost: Number(p.landedCost) > 0 ? p.landedCost : '',
-              },
-            ],
-      );
-    }
-    requestSeq.current++;
-    setSearch('');
-    setResults([]);
-    setResultsQuery('');
-    setHighlightedIndex(-1);
-    setSearching(false);
-    // Jump to the line's Qty (the existing line's, if it was already added).
-    setTimeout(() => qtyRefs.current.get(key)?.focus(), 0);
-  }
+  // Keep at least one row to type the next product into.
+  const removeLine = (key: string) =>
+    setLines((prev) =>
+      prev.length <= 1 ? prev : prev.filter((l) => l.key !== key),
+    );
 
-  // Tab / Enter in the search box: add the highlighted product, or — if the
-  // results for what's typed haven't arrived yet — search now and add the
-  // best match.
-  async function acceptSearch() {
-    const q = search.trim();
-    if (q.length < 2) return;
-    if (resultsQuery === q) {
-      if (results.length === 0) {
-        toast.error(`No product matches "${q}".`);
-        return;
-      }
-      addLine(results[highlightedIndex >= 0 ? highlightedIndex : 0]);
-      return;
-    }
-    const seq = ++requestSeq.current;
-    setSearching(true);
-    const products = await fetchProducts(q);
-    if (seq !== requestSeq.current) return;
-    setSearching(false);
-    if (!products || products.length === 0) {
-      toast.error(`No product matches "${q}".`);
-      return;
-    }
-    addLine(products[bestProductMatchIndex(products, q)]);
-  }
+  const updateLine = (key: string, patch: Partial<Line>) =>
+    setLines((prev) =>
+      prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
+    );
 
-  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    switch (e.key) {
-      case 'ArrowDown':
-        if (results.length === 0) return;
-        e.preventDefault();
-        setHighlightedIndex((i) => (i < results.length - 1 ? i + 1 : 0));
-        break;
-      case 'ArrowUp':
-        if (results.length === 0) return;
-        e.preventDefault();
-        setHighlightedIndex((i) => (i > 0 ? i - 1 : results.length - 1));
-        break;
-      case 'Enter':
-        // Never submit the whole form from the search box.
-        e.preventDefault();
-        void acceptSearch();
-        break;
-      case 'Tab':
-        if (e.shiftKey || search.trim().length < 2) return;
-        e.preventDefault();
-        void acceptSearch();
-        break;
-      case 'Escape':
-        if (!search) return;
-        e.preventDefault();
-        setSearch('');
-        break;
+  // A product goes on a purchase order once: picking one that's already on
+  // another line jumps to that line's Qty instead.
+  function pickProduct(key: string, p: ProductSearchResult) {
+    const index = lines.findIndex(
+      (l) => l.key !== key && l.productId === p.productId,
+    );
+    if (index !== -1) {
+      toast.error(`${p.itemNumber} is already on line ${index + 1}.`);
+      const otherKey = lines[index].key;
+      setTimeout(() => qtyRefs.current.get(otherKey)?.focus(), 0);
+      return false;
     }
+    // Cost is per product, so a line switched to another product starts with
+    // a blank cost rather than the old product's.
+    updateLine(key, {
+      productId: p.productId,
+      itemNumber: p.itemNumber,
+      description: p.description,
+      unitCost: '',
+    });
   }
 
   function handleUnitCostKeyDown(
     e: React.KeyboardEvent<HTMLInputElement>,
     isLastLine: boolean,
   ) {
-    // Tabbing forward out of the last line goes back to the search box so
-    // the next product can be added without the mouse.
+    // Tabbing forward out of the last line adds a new row to type into.
     if (e.key === 'Tab' && !e.shiftKey && isLastLine) {
       e.preventDefault();
-      searchInputRef.current?.focus();
+      addLine();
     }
   }
-
-  const removeLine = (key: string) =>
-    setLines((prev) => prev.filter((l) => l.key !== key));
-
-  const updateLine = (key: string, patch: Partial<Line>) =>
-    setLines((prev) =>
-      prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
-    );
 
   const subtotal = lines.reduce(
     (s, l) => s + l.qtyOrdered * Number(l.unitCost || 0),
@@ -286,11 +188,23 @@ export function PurchaseOrderForm({
       toast.error('Please select a vendor.');
       return null;
     }
-    if (lines.length === 0) {
+    // Retyping a line's product box un-picks it but keeps its qty and cost.
+    // Don't silently drop such a line.
+    const unpickedIndex = lines.findIndex(
+      (l) => l.productId === null && (l.qtyOrdered > 0 || l.unitCost !== ''),
+    );
+    if (unpickedIndex !== -1) {
+      toast.error(
+        `Line ${unpickedIndex + 1} has no product selected. Pick a product${lines.length > 1 ? ' or remove the line' : ''}.`,
+      );
+      return null;
+    }
+    const picked = lines.filter((l): l is PickedLine => l.productId !== null);
+    if (picked.length === 0) {
       toast.error('Add at least one line item.');
       return null;
     }
-    for (const l of lines) {
+    for (const l of picked) {
       if (l.qtyOrdered <= 0) {
         toast.error(`Qty must be > 0 for ${l.itemNumber}.`);
         return null;
@@ -311,7 +225,7 @@ export function PurchaseOrderForm({
       vessel,
       departedDate,
       vendorInvoiceNumber,
-      items: lines.map((l) => ({
+      items: picked.map((l) => ({
         productId: l.productId,
         qtyOrdered: l.qtyOrdered,
         unitCost: l.unitCost || '0',
@@ -417,90 +331,50 @@ export function PurchaseOrderForm({
       <Separator />
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold">Line Items</h3>
+        <div>
+          <h3 className="text-sm font-medium">Line Items</h3>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Add products to this purchase order. Search by item number or
+            description.
+          </p>
         </div>
 
-        <div className="relative">
-          <div className="relative">
-            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              ref={searchInputRef}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              placeholder="Search products by item # or description…"
-              className="pl-9"
-              role="combobox"
-              aria-expanded={results.length > 0}
-              aria-haspopup="listbox"
-              aria-autocomplete="list"
-            />
-            {search && (
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => setSearch('')}
-                className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2">
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-          {results.length > 0 && (
-            <div
-              role="listbox"
-              className="bg-popover absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border shadow-md">
-              {results.map((p, index) => (
-                <button
-                  type="button"
-                  key={p.productId}
-                  role="option"
-                  aria-selected={index === highlightedIndex}
-                  tabIndex={-1}
-                  ref={(el) => {
-                    if (el && index === highlightedIndex) {
-                      el.scrollIntoView({ block: 'nearest' });
-                    }
-                  }}
-                  onClick={() => addLine(p)}
-                  onMouseEnter={() => setHighlightedIndex(index)}
-                  className={`flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-sm ${
-                    index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
-                  }`}>
-                  <div>
-                    <div className="font-medium">{p.itemNumber}</div>
-                    <div className="text-muted-foreground text-xs">
-                      {p.description}
-                    </div>
-                  </div>
-                  <Plus className="text-muted-foreground size-4" />
-                </button>
-              ))}
+        {/* Horizontal scroll on narrow screens. pb-52 reserves vertical room
+            for the product-search dropdown so it isn't clipped by the
+            overflow-x container. */}
+        <div className="-mx-4 overflow-x-auto px-4 pb-52 sm:mx-0 sm:px-0">
+          <div className="min-w-170 space-y-3">
+            <div className="border-b pb-2">
+              <div className={`${LINE_GRID} text-sm font-medium`}>
+                <span>Item Number</span>
+                <span>Description</span>
+                <span className="text-right">Qty</span>
+                <span className="text-right">Unit Cost</span>
+                <span className="text-right">Total</span>
+                <span />
+              </div>
             </div>
-          )}
-          {searching && (
-            <div className="text-muted-foreground mt-1 text-xs">Searching…</div>
-          )}
-        </div>
 
-        {lines.length === 0 ? (
-          <div className="text-muted-foreground rounded-md border border-dashed py-8 text-center text-sm">
-            No line items. Search and add products above.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {lines.map((l, lineIndex) => (
-              <div
-                key={l.key}
-                className="grid grid-cols-1 items-start gap-3 rounded-md border p-3 sm:grid-cols-[1fr_100px_120px_120px_auto]">
-                <div>
-                  <div className="text-sm font-medium">{l.itemNumber}</div>
-                  <div className="text-muted-foreground line-clamp-1 text-xs">
-                    {l.description}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Qty</Label>
+            <div className="space-y-3">
+              {lines.map((l, lineIndex) => (
+                <div key={l.key} className={`${LINE_GRID} items-center`}>
+                  <ProductSearchInput
+                    itemNumber={l.itemNumber}
+                    onUnpick={() =>
+                      updateLine(l.key, {
+                        productId: null,
+                        itemNumber: '',
+                        description: '',
+                      })
+                    }
+                    onSelect={(p) => pickProduct(l.key, p)}
+                    focusNext={() => qtyRefs.current.get(l.key)?.focus()}
+                  />
+
+                  <span className="text-muted-foreground truncate text-sm">
+                    {l.description || '—'}
+                  </span>
+
                   <Input
                     ref={(el) => {
                       if (el) qtyRefs.current.set(l.key, el);
@@ -511,7 +385,9 @@ export function PurchaseOrderForm({
                     step={1}
                     inputMode="numeric"
                     placeholder="0"
+                    aria-label={`Line ${lineIndex + 1} qty`}
                     value={l.qtyOrdered === 0 ? '' : l.qtyOrdered}
+                    onFocus={(e) => e.target.select()}
                     onChange={(e) => {
                       // Strip everything but digits, then coerce.
                       const digits = e.target.value.replace(/\D/g, '');
@@ -519,14 +395,13 @@ export function PurchaseOrderForm({
                         qtyOrdered: digits ? Number(digits) : 0,
                       });
                     }}
+                    className="h-8 text-right text-sm"
                   />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Unit Cost</Label>
+
                   <Input
                     inputMode="decimal"
                     placeholder="0.00"
-                    required
+                    aria-label={`Line ${lineIndex + 1} unit cost`}
                     value={Number(l.unitCost) === 0 ? '' : l.unitCost}
                     onFocus={(e) => e.target.select()}
                     onKeyDown={(e) =>
@@ -543,25 +418,36 @@ export function PurchaseOrderForm({
                       }
                       updateLine(l.key, { unitCost: v });
                     }}
+                    className="h-8 text-right text-sm"
                   />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Line Total</Label>
-                  <div className="pt-2 text-sm tabular-nums">
+
+                  <span className="text-right text-sm font-medium tabular-nums">
                     {formatCurrency(l.qtyOrdered * Number(l.unitCost || 0))}
+                  </span>
+
+                  <div>
+                    {lines.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        onClick={() => removeLine(l.key)}
+                        tabIndex={-1}>
+                        <Trash2 className="size-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removeLine(l.key)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        )}
+        </div>
+
+        <Button type="button" variant="outline" size="sm" onClick={addLine}>
+          <Plus className="mr-2 size-4" />
+          Add Line Item
+        </Button>
       </div>
 
       <Separator />

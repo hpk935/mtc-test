@@ -38,7 +38,7 @@ import { formatDate, roundCents } from '@/lib/utils';
 import { createOrder, updateOrder } from '../actions';
 import type { LastPricePaid } from '../queries';
 import type { ActionResult } from '@/types';
-import { bestProductMatchIndex } from '@/lib/product-search';
+import { ProductSearchInput } from '@/features/products/components/product-search-input';
 
 // --- Types ---
 
@@ -64,27 +64,6 @@ interface CustomerResult {
   customerName: string;
   primaryContactName: string | null;
   mainEmail: string;
-}
-
-interface ProductResult {
-  itemNumber: string;
-  description: string;
-  casePrice: string;
-  minimumPackPrice: string;
-  caseWeight: string;
-  maxQty: number;
-  qtyAvailable: number;
-}
-
-async function fetchOrderProducts(
-  query: string,
-): Promise<ProductResult[] | null> {
-  const res = await fetch(
-    `/api/products?search=${encodeURIComponent(query)}&pageSize=8`,
-  );
-  if (!res.ok) return null;
-  const json = await res.json();
-  return (json.data?.products ?? []) as ProductResult[];
 }
 
 interface LineItem {
@@ -785,7 +764,7 @@ export function OrderForm({
     );
     if (unselectedLineIndex !== -1) {
       toast.error(
-        `Line ${unselectedLineIndex + 1} has no product selected. Pick a product or remove the line.`,
+        `Line ${unselectedLineIndex + 1} has no product selected. Pick a product${lineItems.length > 1 ? ' or remove the line' : ''}.`,
       );
       return;
     }
@@ -1348,174 +1327,8 @@ function LineItemRow({
   isLast: boolean;
   onAddRow: () => void;
 }) {
-  const [productQuery, setProductQuery] = useState(item.itemNumber);
-  const [results, setResults] = useState<ProductResult[]>([]);
-  // The query `results` were fetched for, so a Tab pressed before the
-  // debounced search lands doesn't pick a product from an older query.
-  const [resultsQuery, setResultsQuery] = useState('');
-  const [isOpen, setIsOpen] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
-  // Bumped on every search and every pick; a response whose number is no
-  // longer current is dropped.
-  const requestSeq = useRef(0);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
-
-  // Auto-focus the product search input when a new empty row is mounted
-  useEffect(() => {
-    if (!item.itemNumber) {
-      inputRef.current?.focus();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-        setHighlightedIndex(-1);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // Scroll highlighted item into view
-  useEffect(() => {
-    if (highlightedIndex >= 0 && resultsRef.current) {
-      const items = resultsRef.current.querySelectorAll('[role="option"]');
-      items[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [highlightedIndex]);
-
-  function handleProductSearch(value: string) {
-    setProductQuery(value);
-    onUpdate('itemNumber', '');
-    onUpdate('description', '');
-    setHighlightedIndex(-1);
-
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const seq = ++requestSeq.current;
-    const q = value.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setResultsQuery('');
-      setIsOpen(false);
-      return;
-    }
-
-    debounceRef.current = setTimeout(async () => {
-      const products = await fetchOrderProducts(q);
-      if (seq !== requestSeq.current || !products) return;
-      setResults(products);
-      setResultsQuery(q);
-      setIsOpen(true);
-      setHighlightedIndex(bestProductMatchIndex(products, q));
-    }, 300);
-  }
-
-  // Tab / Enter in the product box: take the highlighted product, or — if the
-  // results for what's typed haven't arrived yet — search now and take the
-  // best match.
-  async function acceptSearch() {
-    const q = productQuery.trim();
-    if (resultsQuery === q && results.length > 0) {
-      selectProduct(results[highlightedIndex >= 0 ? highlightedIndex : 0]);
-      return;
-    }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const seq = ++requestSeq.current;
-    const products = resultsQuery === q ? results : await fetchOrderProducts(q);
-    if (seq !== requestSeq.current) return;
-    if (!products || products.length === 0) {
-      setResults([]);
-      setResultsQuery(q);
-      setIsOpen(false);
-      toast.error(`No product matches "${q}".`);
-      return;
-    }
-    selectProduct(products[bestProductMatchIndex(products, q)]);
-  }
-
-  function selectProduct(product: ProductResult) {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    requestSeq.current++;
-    setProductQuery(product.itemNumber);
-    setIsOpen(false);
-    setHighlightedIndex(-1);
-    onUpdate('itemNumber', product.itemNumber);
-    onUpdate('description', product.description);
-    onUpdate('unitPrice', Number(product.casePrice));
-    onUpdate('qtyAvailable', product.qtyAvailable);
-    onUpdate('innerCasePrice', Number(product.minimumPackPrice));
-    const unitWt =
-      product.maxQty > 0 ? Number(product.caseWeight) / product.maxQty : 0;
-    onUpdate('unitWeight', Math.round(unitWt * 10000) / 10000);
-    // Move focus to quantity field after selecting a product
-    setTimeout(() => qtyRef.current?.focus(), 0);
-  }
-
-  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Tab / Enter with a typed-but-unpicked product: pick it, so items can
-    // be added without touching the dropdown.
-    const awaitingPick = !item.itemNumber && productQuery.trim().length >= 2;
-    if (
-      awaitingPick &&
-      ((e.key === 'Tab' && !e.shiftKey) || e.key === 'Enter')
-    ) {
-      e.preventDefault();
-      void acceptSearch();
-      return;
-    }
-
-    if (!isOpen || results.length === 0) {
-      // If Enter is pressed with no dropdown, move to qty
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        qtyRef.current?.focus();
-      }
-      return;
-    }
-
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault();
-        setHighlightedIndex((prev) =>
-          prev < results.length - 1 ? prev + 1 : 0,
-        );
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        setHighlightedIndex((prev) =>
-          prev > 0 ? prev - 1 : results.length - 1,
-        );
-        break;
-      case 'Enter':
-        e.preventDefault();
-        if (highlightedIndex >= 0 && highlightedIndex < results.length) {
-          selectProduct(results[highlightedIndex]);
-        }
-        break;
-      case 'Escape':
-        e.preventDefault();
-        setIsOpen(false);
-        setHighlightedIndex(-1);
-        inputRef.current?.focus();
-        break;
-      case 'Tab':
-        // Close dropdown and let Tab proceed naturally
-        setIsOpen(false);
-        setHighlightedIndex(-1);
-        break;
-    }
-  }
 
   function handleDiscountKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     // When tabbing forward from the last row's discount, add a new row
@@ -1528,66 +1341,26 @@ function LineItemRow({
   return (
     <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] items-center gap-3">
       {/* Product search */}
-      <div className="relative" ref={containerRef}>
-        <Input
-          ref={inputRef}
-          placeholder="Search product..."
-          value={productQuery}
-          onChange={(e) => handleProductSearch(e.target.value)}
-          onKeyDown={handleSearchKeyDown}
-          onFocus={() => {
-            if (results.length > 0 && !item.itemNumber) {
-              setIsOpen(true);
-              setHighlightedIndex(0);
-            }
-          }}
-          className="h-8 text-sm"
-          role="combobox"
-          aria-expanded={isOpen}
-          aria-haspopup="listbox"
-          aria-autocomplete="list"
-        />
-        {isOpen && results.length > 0 && (
-          <div
-            ref={resultsRef}
-            role="listbox"
-            className="bg-popover border-border absolute top-full z-50 mt-1 max-h-64 w-87.5 overflow-y-auto rounded-lg border shadow-lg">
-            {results.map((p, index) => (
-              <button
-                key={p.itemNumber}
-                type="button"
-                role="option"
-                aria-selected={index === highlightedIndex}
-                className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs first:rounded-t-lg last:rounded-b-lg ${
-                  index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
-                }`}
-                onClick={() => selectProduct(p)}
-                onMouseEnter={() => setHighlightedIndex(index)}
-                tabIndex={-1}>
-                <div>
-                  <div className="font-medium">{p.itemNumber}</div>
-                  <div className="text-muted-foreground max-w-62.5 truncate">
-                    {p.description}
-                  </div>
-                </div>
-                <div className="ml-2 text-right whitespace-nowrap">
-                  <div className="text-muted-foreground">
-                    ${Number(p.casePrice).toFixed(2)}
-                  </div>
-                  <div
-                    className={
-                      p.qtyAvailable > 0
-                        ? 'text-muted-foreground'
-                        : 'text-destructive'
-                    }>
-                    {p.qtyAvailable} avail
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <ProductSearchInput
+        itemNumber={item.itemNumber}
+        onUnpick={() => {
+          onUpdate('itemNumber', '');
+          onUpdate('description', '');
+        }}
+        onSelect={(product) => {
+          onUpdate('itemNumber', product.itemNumber);
+          onUpdate('description', product.description);
+          onUpdate('unitPrice', Number(product.casePrice));
+          onUpdate('qtyAvailable', product.qtyAvailable);
+          onUpdate('innerCasePrice', Number(product.minimumPackPrice));
+          const unitWt =
+            product.maxQty > 0
+              ? Number(product.caseWeight) / product.maxQty
+              : 0;
+          onUpdate('unitWeight', Math.round(unitWt * 10000) / 10000);
+        }}
+        focusNext={() => qtyRef.current?.focus()}
+      />
 
       {/* Description */}
       <span className="text-muted-foreground truncate text-sm">
