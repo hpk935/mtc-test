@@ -52,9 +52,9 @@ export function OrderTable({ orders }: OrderTableProps) {
     <Table>
       <TableHeader>
         <TableRow>
+          <TableHead>Date</TableHead>
           <TableHead>Order #</TableHead>
           <TableHead>Customer</TableHead>
-          <TableHead>Date</TableHead>
           <TableHead>Ship To</TableHead>
           <TableHead className="text-right">Total</TableHead>
           <TableHead>Status</TableHead>
@@ -65,6 +65,7 @@ export function OrderTable({ orders }: OrderTableProps) {
           <ClickableRow
             key={order.orderNumber}
             href={`/orders/${order.orderNumber}`}>
+            <TableCell>{formatDate(order.orderDate)}</TableCell>
             <TableCell className="font-medium">
               <Link href={`/orders/${order.orderNumber}`} className="block">
                 {order.orderNumber}
@@ -80,7 +81,6 @@ export function OrderTable({ orders }: OrderTableProps) {
                 {order.customerNumber}
               </span>
             </TableCell>
-            <TableCell>{formatDate(order.orderDate)}</TableCell>
             <TableCell>
               {order.shipToName}
               <span className="text-muted-foreground block text-xs">
