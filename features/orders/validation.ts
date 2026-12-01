@@ -26,7 +26,7 @@ export const createOrderSchema = z.object({
     freightTerm: z.string().max(50).optional().default(''),
     shipToId: z.string().min(1, 'Ship-to address is required').max(20),
     termCode: z.string().min(1, 'Payment term is required').max(10),
-    territoryCode: z.string().min(1, 'Territory is required').max(20),
+    // No territory: an order takes its customer's (see orders/service.ts).
     freightAmount: z.coerce
         .number({ message: 'Freight amount must be a number' })
         .min(0, 'Freight amount must be 0 or greater')

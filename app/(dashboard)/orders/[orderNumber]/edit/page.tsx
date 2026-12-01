@@ -5,7 +5,6 @@ import { OrderForm } from '@/features/orders/components/order-form';
 import {
   getFreightTermOptions,
   getTermOptions,
-  getTerritoryOptions,
 } from '@/features/reference-codes/queries';
 import { requireAdmin } from '@/lib/auth';
 
@@ -26,13 +25,10 @@ export default async function EditOrderPage({
   // Only open orders are editable; send anything else back to its detail page.
   if (data.order.orderStatus !== 'open') redirect(`/orders/${orderNumber}`);
 
-  const [termOptions, territoryOptions, freightTermOptions] = await Promise.all(
-    [
-      getTermOptions(data.order.termCode),
-      getTerritoryOptions(data.order.territoryCode),
-      getFreightTermOptions(data.order.freightTerm),
-    ],
-  );
+  const [termOptions, freightTermOptions] = await Promise.all([
+    getTermOptions(data.order.termCode),
+    getFreightTermOptions(data.order.freightTerm),
+  ]);
 
   const initialData = {
     customerNumber: data.order.customerNumber,
@@ -43,7 +39,6 @@ export default async function EditOrderPage({
     freightTerm: data.order.freightTerm,
     shipToId: data.order.shipToId,
     termCode: data.order.termCode,
-    territoryCode: data.order.territoryCode,
     freightAmount: data.order.freightAmount,
     salesTaxAmount: data.order.salesTaxAmount,
     creditAmount: data.order.creditAmount,
@@ -64,7 +59,6 @@ export default async function EditOrderPage({
       <OrderForm
         salespersons={salespersons}
         termOptions={termOptions}
-        territoryOptions={territoryOptions}
         freightTermOptions={freightTermOptions}
         orderNumber={orderNumber}
         initialData={initialData}

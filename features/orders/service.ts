@@ -15,7 +15,7 @@ import {
     getCustomerAvailableCredit,
 } from '@/features/invoices/credit';
 import { findTerm } from '@/features/reference-codes/queries';
-import { validateReferenceCodes } from '@/features/reference-codes/service';
+import { validateOrderCodes } from '@/features/reference-codes/service';
 import type { CreateOrderInput, UpdateOrderInput } from './validation';
 
 interface ValidatedItem {
@@ -160,7 +160,7 @@ export async function createOrderRecord(input: CreateOrderInput) {
         };
     }
 
-    const codeError = await validateReferenceCodes(input);
+    const codeError = await validateOrderCodes(input);
     if (codeError) {
         return { success: false as const, error: codeError };
     }
@@ -217,7 +217,9 @@ export async function createOrderRecord(input: CreateOrderInput) {
             shipToStateCode: shipTo.stateCode,
             shipToPostalCode: shipTo.postalCode,
             termCode: input.termCode,
-            territoryCode: input.territoryCode,
+            // Not chosen at order entry: the customer's territory, even a
+            // retired one, so order staff are never stuck on a hidden field.
+            territoryCode: customer.territoryCode,
             salesTaxAmount: String(input.salesTaxAmount),
             subtotalAmount: String(Math.round(subtotal * 100) / 100),
             freightAmount: String(input.freightAmount),
@@ -299,7 +301,7 @@ export async function updateOrderRecord(
         };
     }
 
-    const codeError = await validateReferenceCodes(input, existing);
+    const codeError = await validateOrderCodes(input, existing);
     if (codeError) {
         return { success: false as const, error: codeError };
     }
@@ -354,7 +356,12 @@ export async function updateOrderRecord(
                 shipToStateCode: shipTo.stateCode,
                 shipToPostalCode: shipTo.postalCode,
                 termCode: input.termCode,
-                territoryCode: input.territoryCode,
+                // An edit keeps the order's territory unless the order moves
+                // to another customer.
+                territoryCode:
+                    input.customerNumber === existing.customerNumber
+                        ? existing.territoryCode
+                        : customer.territoryCode,
                 salesTaxAmount: String(input.salesTaxAmount),
                 subtotalAmount: String(Math.round(subtotal * 100) / 100),
                 freightAmount: String(input.freightAmount),

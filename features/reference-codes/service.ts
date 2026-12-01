@@ -16,30 +16,64 @@ export async function validateReferenceCodes(
     codes: ReferenceCodes,
     stored?: ReferenceCodes,
 ): Promise<string | null> {
-    if (codes.termCode !== stored?.termCode) {
-        const term = await findTerm(codes.termCode);
-        if (!term?.isActive) {
-            return `Payment term "${codes.termCode}" is not available.`;
-        }
-    }
+    return (
+        (await checkTerm(codes, stored)) ??
+        (await checkTerritory(codes, stored)) ??
+        (await checkFreightTerm(codes, stored))
+    );
+}
 
-    if (codes.territoryCode !== stored?.territoryCode) {
-        const territory = await findTerritory(codes.territoryCode);
-        if (!territory?.isActive) {
-            return `Territory "${codes.territoryCode}" is not available.`;
-        }
-    }
+/** An order's codes. Its territory is its customer's, so isn't checked. */
+type OrderCodes = Omit<ReferenceCodes, 'territoryCode'>;
 
-    if (codes.freightTerm !== stored?.freightTerm && codes.freightTerm.trim()) {
-        const freightTerm = await referenceCodeStores.freightTerm.find(
-            codes.freightTerm,
-        );
-        if (!freightTerm?.isActive) {
-            return `Freight term "${codes.freightTerm}" is not available.`;
-        }
-    }
+/** validateReferenceCodes for an order: the same rules, minus territory. */
+export async function validateOrderCodes(
+    codes: OrderCodes,
+    stored?: OrderCodes,
+): Promise<string | null> {
+    return (
+        (await checkTerm(codes, stored)) ??
+        (await checkFreightTerm(codes, stored))
+    );
+}
 
-    return null;
+type Codes<K extends keyof ReferenceCodes> = Pick<ReferenceCodes, K>;
+
+async function checkTerm(
+    codes: Codes<'termCode'>,
+    stored?: Codes<'termCode'>,
+): Promise<string | null> {
+    if (codes.termCode === stored?.termCode) return null;
+    const term = await findTerm(codes.termCode);
+    return term?.isActive
+        ? null
+        : `Payment term "${codes.termCode}" is not available.`;
+}
+
+async function checkTerritory(
+    codes: Codes<'territoryCode'>,
+    stored?: Codes<'territoryCode'>,
+): Promise<string | null> {
+    if (codes.territoryCode === stored?.territoryCode) return null;
+    const territory = await findTerritory(codes.territoryCode);
+    return territory?.isActive
+        ? null
+        : `Territory "${codes.territoryCode}" is not available.`;
+}
+
+async function checkFreightTerm(
+    codes: Codes<'freightTerm'>,
+    stored?: Codes<'freightTerm'>,
+): Promise<string | null> {
+    if (codes.freightTerm === stored?.freightTerm || !codes.freightTerm.trim()) {
+        return null;
+    }
+    const freightTerm = await referenceCodeStores.freightTerm.find(
+        codes.freightTerm,
+    );
+    return freightTerm?.isActive
+        ? null
+        : `Freight term "${codes.freightTerm}" is not available.`;
 }
 
 function valuesFor(

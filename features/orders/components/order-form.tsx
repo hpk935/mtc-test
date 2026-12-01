@@ -82,7 +82,6 @@ interface CustomerInfo {
   customerNumber: string;
   customerName: string;
   termCode: string;
-  territoryCode: string;
   salespersonCode: string;
   defaultFreightTerm: string;
 }
@@ -213,7 +212,6 @@ interface OrderFormInitialData {
   freightTerm: string;
   shipToId: string;
   termCode: string;
-  territoryCode: string;
   freightAmount: string;
   salesTaxAmount: string;
   creditAmount: string;
@@ -232,7 +230,6 @@ interface OrderFormInitialData {
 interface OrderFormProps {
   salespersons: Salesperson[];
   termOptions: ReferenceCodeOption[];
-  territoryOptions: ReferenceCodeOption[];
   freightTermOptions: ReferenceCodeOption[];
   orderNumber?: string;
   initialData?: OrderFormInitialData;
@@ -245,7 +242,6 @@ const initialState: ActionResult = { success: false, error: '' };
 export function OrderForm({
   salespersons,
   termOptions,
-  territoryOptions,
   freightTermOptions,
   orderNumber,
   initialData,
@@ -264,7 +260,6 @@ export function OrderForm({
           customerNumber: initialData.customerNumber,
           customerName: initialData.customerName,
           termCode: initialData.termCode,
-          territoryCode: initialData.territoryCode,
           salespersonCode: initialData.salespersonCode,
           defaultFreightTerm: initialData.freightTerm,
         }
@@ -298,9 +293,6 @@ export function OrderForm({
     initialData?.freightTerm ?? '',
   );
   const [termCode, setTermCode] = useState(initialData?.termCode ?? '');
-  const [territoryCode, setTerritoryCode] = useState(
-    initialData?.territoryCode ?? '',
-  );
   const [freightAmount, setFreightAmount] = useState(
     initialData?.freightAmount ?? '',
   );
@@ -510,7 +502,6 @@ export function OrderForm({
           customerNumber: c.customerNumber,
           customerName: c.customerName,
           termCode: c.termCode ?? '',
-          territoryCode: c.territoryCode ?? '',
           salespersonCode: c.salespersonCode ?? '',
           defaultFreightTerm: c.defaultFreightTerm ?? '',
         };
@@ -524,11 +515,6 @@ export function OrderForm({
         setTermCode(
           termOptions.some((o) => o.code === info.termCode)
             ? info.termCode
-            : '',
-        );
-        setTerritoryCode(
-          territoryOptions.some((o) => o.code === info.territoryCode)
-            ? info.territoryCode
             : '',
         );
         setFreightTerm(
@@ -569,7 +555,6 @@ export function OrderForm({
     setShipToFavoritesOnly(false);
     setSalespersonCode('');
     setTermCode('');
-    setTerritoryCode('');
     setFreightTerm('');
     customerSearch.reset();
   }
@@ -828,7 +813,6 @@ export function OrderForm({
       freightTerm,
       shipToId,
       termCode,
-      territoryCode,
       freightAmount: freight,
       salesTaxAmount: tax,
       creditAmount: credit,
@@ -1109,14 +1093,6 @@ export function OrderForm({
           options={termOptions}
           value={termCode}
           onValueChange={setTermCode}
-        />
-        <ReferenceCodeSelect
-          id="territoryCode"
-          label="Territory"
-          placeholder="Select a territory"
-          options={territoryOptions}
-          value={territoryCode}
-          onValueChange={setTerritoryCode}
         />
       </FormSection>
 
