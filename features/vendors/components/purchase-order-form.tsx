@@ -16,6 +16,11 @@ import { createPurchaseOrder, updatePurchaseOrderDraft } from '../actions';
 import type { ActionResult } from '@/types';
 import { navigationProgress } from '@/lib/navigation-progress';
 import {
+  ignoreKeyboardClick,
+  moveToNextFieldOnEnter,
+  preventEnterSubmit,
+} from '@/lib/enter-key';
+import {
   ProductSearchInput,
   type ProductSearchResult,
 } from '@/features/products/components/product-search-input';
@@ -164,17 +169,6 @@ export function PurchaseOrderForm({
     });
   }
 
-  function handleUnitCostKeyDown(
-    e: React.KeyboardEvent<HTMLInputElement>,
-    isLastLine: boolean,
-  ) {
-    // Tabbing forward out of the last line adds a new row to type into.
-    if (e.key === 'Tab' && !e.shiftKey && isLastLine) {
-      e.preventDefault();
-      addLine();
-    }
-  }
-
   const subtotal = lines.reduce(
     (s, l) => s + l.qtyOrdered * Number(l.unitCost || 0),
     0,
@@ -259,7 +253,10 @@ export function PurchaseOrderForm({
   >((state) => onSubmit(state), null);
 
   return (
-    <form action={formAction} className="space-y-8">
+    <form
+      action={formAction}
+      onKeyDown={preventEnterSubmit}
+      className="space-y-8">
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">
           <Label>Vendor</Label>
@@ -355,7 +352,11 @@ export function PurchaseOrderForm({
               </div>
             </div>
 
-            <div className="space-y-3">
+            {/* Enter moves through a line's fields, then on to the next
+                line; from the last line it adds a line. */}
+            <div
+              className="space-y-3"
+              onKeyDown={(e) => moveToNextFieldOnEnter(e, addLine)}>
               {lines.map((l, lineIndex) => (
                 <div key={l.key} className={`${LINE_GRID} items-center`}>
                   <ProductSearchInput
@@ -404,9 +405,6 @@ export function PurchaseOrderForm({
                     aria-label={`Line ${lineIndex + 1} unit cost`}
                     value={Number(l.unitCost) === 0 ? '' : l.unitCost}
                     onFocus={(e) => e.target.select()}
-                    onKeyDown={(e) =>
-                      handleUnitCostKeyDown(e, lineIndex === lines.length - 1)
-                    }
                     onChange={(e) => {
                       // Allow digits and a single decimal point.
                       let v = e.target.value.replace(/[^\d.]/g, '');
@@ -519,7 +517,8 @@ export function PurchaseOrderForm({
             Cancel
           </Link>
         </Button>
-        <Button type="submit" disabled={pending}>
+        {/* Only a click creates the PO; Enter/Space on the button don't. */}
+        <Button type="submit" disabled={pending} onClick={ignoreKeyboardClick}>
           {pending
             ? 'Saving…'
             : isEdit

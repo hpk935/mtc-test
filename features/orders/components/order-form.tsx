@@ -35,6 +35,11 @@ import { Separator } from '@/components/ui/separator';
 import { ReferenceCodeSelect } from '@/features/reference-codes/components/reference-code-select';
 import type { ReferenceCodeOption } from '@/features/reference-codes/types';
 import { formatDate } from '@/lib/utils';
+import {
+  ignoreKeyboardClick,
+  moveToNextFieldOnEnter,
+  preventEnterSubmit,
+} from '@/lib/enter-key';
 import { createOrder, updateOrder } from '../actions';
 import type { LastPricePaid } from '../queries';
 import type { ActionResult } from '@/types';
@@ -775,7 +780,10 @@ export function OrderForm({
   }
 
   return (
-    <form action={handleSubmit} className="space-y-8">
+    <form
+      action={handleSubmit}
+      onKeyDown={preventEnterSubmit}
+      className="space-y-8">
       {/* Customer Selection */}
       <FormSection
         title="Customer"
@@ -1079,9 +1087,12 @@ export function OrderForm({
               </div>
             </div>
 
-            {/* Rows */}
-            <div className="space-y-3">
-              {lineItems.map((item, index) => (
+            {/* Rows. Enter moves through a line's fields, then on to the
+                next line; from the last line it adds a line. */}
+            <div
+              className="space-y-3"
+              onKeyDown={(e) => moveToNextFieldOnEnter(e, addLineItem)}>
+              {lineItems.map((item) => (
                 <LineItemRow
                   key={item.key}
                   item={item}
@@ -1091,8 +1102,6 @@ export function OrderForm({
                   }
                   onRemove={() => removeLineItem(item.key)}
                   canRemove={lineItems.length > 1}
-                  isLast={index === lineItems.length - 1}
-                  onAddRow={addLineItem}
                 />
               ))}
             </div>
@@ -1182,7 +1191,11 @@ export function OrderForm({
             Cancel
           </Link>
         </Button>
-        <Button type="submit" disabled={pending || !customer}>
+        {/* Only a click creates the order; Enter/Space on the button don't. */}
+        <Button
+          type="submit"
+          disabled={pending || !customer}
+          onClick={ignoreKeyboardClick}>
           {pending
             ? isEdit
               ? 'Saving...'
@@ -1204,28 +1217,14 @@ function LineItemRow({
   onUpdate,
   onRemove,
   canRemove,
-  isLast,
-  onAddRow,
 }: {
   item: LineItem;
   lastPrice: LastPricePaid | null | undefined;
   onUpdate: (field: keyof LineItem, value: string | number) => void;
   onRemove: () => void;
   canRemove: boolean;
-  isLast: boolean;
-  onAddRow: () => void;
 }) {
   const qtyRef = useRef<HTMLInputElement>(null);
-  const discountRef = useRef<HTMLInputElement>(null);
-
-  function handleDiscountKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // When tabbing forward from the last row's discount, add a new row
-    if (e.key === 'Tab' && !e.shiftKey && isLast) {
-      e.preventDefault();
-      onAddRow();
-    }
-  }
-
   return (
     <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] items-center gap-3">
       {/* Product search */}
@@ -1286,13 +1285,11 @@ function LineItemRow({
 
       {/* Discount */}
       <Input
-        ref={discountRef}
         type="number"
         min={0}
         step="0.01"
         value={item.discount === 0 ? '' : item.discount}
         onChange={(e) => onUpdate('discount', Number(e.target.value) || 0)}
-        onKeyDown={handleDiscountKeyDown}
         onFocus={(e) => e.target.select()}
         className="h-8 text-right text-sm"
       />
