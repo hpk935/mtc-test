@@ -329,66 +329,69 @@ export function InvoiceDetailView({
               </div>
             ) : (
               <>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Item</TableHead>
-                        <TableHead>Description</TableHead>
-                        <TableHead className="text-right">Price</TableHead>
-                        <TableHead className="text-right">Ordered</TableHead>
-                        <TableHead className="text-right">Shipped</TableHead>
-                        <TableHead className="text-right">Discount</TableHead>
-                        <TableHead className="text-right">Weight</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
+                {/* A long invoice scrolls in a box of capped height (as in
+                    LineItemsScrollArea), with the column headings, and the
+                    pagination below, in view. scroll-pt-10 matches the
+                    headings' h-10. Their line is a shadow: a collapsed table
+                    border would scroll away with the rows. */}
+                <Table containerClassName="max-h-[60svh] scroll-pt-10">
+                  <TableHeader className="bg-card sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--color-border)]">
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Ordered</TableHead>
+                      <TableHead className="text-right">Shipped</TableHead>
+                      <TableHead className="text-right">Discount</TableHead>
+                      <TableHead className="text-right">Weight</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell className="font-medium">
+                          <Link
+                            href={`/products?search=${item.itemNumber}`}
+                            className="hover:underline">
+                            {item.itemNumber}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="max-w-60 truncate">
+                          {item.description}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(item.unitPrice)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {item.qtyOrdered}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {item.qtyShipped}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {Number(item.discount) > 0
+                            ? formatCurrency(item.discount)
+                            : '—'}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {item.caseWeight && item.maxQty
+                            ? (
+                                (item.qtyOrdered * Number(item.caseWeight)) /
+                                item.maxQty
+                              ).toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              }) + ' lbs'
+                            : '—'}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(item.lineTotal)}
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {items.map((item) => (
-                        <TableRow key={item.id}>
-                          <TableCell className="font-medium">
-                            <Link
-                              href={`/products?search=${item.itemNumber}`}
-                              className="hover:underline">
-                              {item.itemNumber}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="max-w-60 truncate">
-                            {item.description}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatCurrency(item.unitPrice)}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {item.qtyOrdered}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {item.qtyShipped}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {Number(item.discount) > 0
-                              ? formatCurrency(item.discount)
-                              : '—'}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {item.caseWeight && item.maxQty
-                              ? (
-                                  (item.qtyOrdered * Number(item.caseWeight)) /
-                                  item.maxQty
-                                ).toLocaleString(undefined, {
-                                  minimumFractionDigits: 2,
-                                  maximumFractionDigits: 2,
-                                }) + ' lbs'
-                              : '—'}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatCurrency(item.lineTotal)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                    ))}
+                  </TableBody>
+                </Table>
                 <DataTablePagination
                   currentPage={currentPage}
                   totalPages={totalPages}

@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from '@/components/ui/popover';
 import { bestProductMatchIndex } from '@/lib/product-search';
 import type { ProductListItem } from '../queries';
 
@@ -48,9 +53,10 @@ export function ProductSearchInput({
   // Bumped on every search and every pick; a response whose number is no
   // longer current is dropped.
   const requestSeq = useRef(0);
-  const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
+  // State, not a ref: the results mount a render or two after opening, and
+  // the highlighted product is scrolled to once they're there.
+  const [resultsList, setResultsList] = useState<HTMLDivElement | null>(null);
 
   // Auto-focus the product search input when a new empty row is mounted
   useEffect(() => {
@@ -60,27 +66,21 @@ export function ProductSearchInput({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep the highlighted product in view, scrolling only the results list.
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-        setHighlightedIndex(-1);
-      }
+    const option =
+      resultsList?.querySelectorAll<HTMLElement>('[role="option"]')[
+        highlightedIndex
+      ];
+    if (!resultsList || !option) return;
+    const top = option.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < resultsList.scrollTop) {
+      resultsList.scrollTop = top;
+    } else if (bottom > resultsList.scrollTop + resultsList.clientHeight) {
+      resultsList.scrollTop = bottom - resultsList.clientHeight;
     }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // Scroll highlighted item into view
-  useEffect(() => {
-    if (highlightedIndex >= 0 && resultsRef.current) {
-      const items = resultsRef.current.querySelectorAll('[role="option"]');
-      items[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [highlightedIndex]);
+  }, [highlightedIndex, resultsList]);
 
   function handleChange(value: string) {
     setQuery(value);
@@ -133,8 +133,7 @@ export function ProductSearchInput({
   function selectProduct(product: ProductSearchResult) {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     requestSeq.current++;
-    setIsOpen(false);
-    setHighlightedIndex(-1);
+    closeResults();
     if (onSelect(product) === false) {
       setQuery('');
       setResults([]);
@@ -188,78 +187,96 @@ export function ProductSearchInput({
         break;
       case 'Escape':
         e.preventDefault();
-        setIsOpen(false);
-        setHighlightedIndex(-1);
+        closeResults();
         inputRef.current?.focus();
         break;
       case 'Tab':
         // Close dropdown and let Tab proceed naturally
-        setIsOpen(false);
-        setHighlightedIndex(-1);
+        closeResults();
         break;
     }
   }
 
+  function closeResults() {
+    setIsOpen(false);
+    setHighlightedIndex(-1);
+  }
+
   return (
-    <div className="relative" ref={containerRef}>
-      <Input
-        ref={inputRef}
-        placeholder="Search product..."
-        value={query}
-        onChange={(e) => handleChange(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onFocus={() => {
-          if (results.length > 0 && !itemNumber) {
-            setIsOpen(true);
-            setHighlightedIndex(0);
+    <Popover
+      open={isOpen && results.length > 0}
+      // A click or focus outside the box and its results closes them.
+      onOpenChange={(open) => !open && closeResults()}>
+      <PopoverAnchor asChild>
+        <Input
+          ref={inputRef}
+          placeholder="Search product..."
+          value={query}
+          onChange={(e) => handleChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+          onFocus={() => {
+            if (results.length > 0 && !itemNumber) {
+              setIsOpen(true);
+              setHighlightedIndex(0);
+            }
+          }}
+          className="h-8 text-sm"
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-haspopup="listbox"
+          aria-autocomplete="list"
+        />
+      </PopoverAnchor>
+      {/* The results float over the page, so a box the line scrolls in
+          (see LineItemsScrollArea) doesn't cut them off. Typing stays in the
+          product box. */}
+      <PopoverContent
+        ref={setResultsList}
+        role="listbox"
+        align="start"
+        hideWhenDetached
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(e) => {
+          if (e.target === inputRef.current) {
+            e.preventDefault();
           }
         }}
-        className="h-8 text-sm"
-        role="combobox"
-        aria-expanded={isOpen}
-        aria-haspopup="listbox"
-        aria-autocomplete="list"
-      />
-      {isOpen && results.length > 0 && (
-        <div
-          ref={resultsRef}
-          role="listbox"
-          className="bg-popover border-border absolute top-full z-50 mt-1 max-h-64 w-87.5 overflow-y-auto rounded-lg border shadow-lg">
-          {results.map((p, index) => (
-            <button
-              key={p.itemNumber}
-              type="button"
-              role="option"
-              aria-selected={index === highlightedIndex}
-              className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs first:rounded-t-lg last:rounded-b-lg ${
-                index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
-              }`}
-              onClick={() => selectProduct(p)}
-              onMouseEnter={() => setHighlightedIndex(index)}
-              tabIndex={-1}>
-              <div>
-                <div className="font-medium">{p.itemNumber}</div>
-                <div className="text-muted-foreground max-w-62.5 truncate">
-                  {p.description}
-                </div>
+        className="relative max-h-64 w-87.5 gap-0 overflow-y-auto p-0">
+        {results.map((p, index) => (
+          <button
+            key={p.itemNumber}
+            type="button"
+            role="option"
+            aria-selected={index === highlightedIndex}
+            className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs first:rounded-t-lg last:rounded-b-lg ${
+              index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
+            }`}
+            onClick={() => selectProduct(p)}
+            onMouseEnter={() => setHighlightedIndex(index)}
+            tabIndex={-1}>
+            <div>
+              <div className="font-medium">{p.itemNumber}</div>
+              <div className="text-muted-foreground max-w-62.5 truncate">
+                {p.description}
               </div>
-              <div className="ml-2 text-right whitespace-nowrap">
-                <div className="text-muted-foreground">
-                  ${Number(p.casePrice).toFixed(2)}
-                </div>
-                <div
-                  className={
-                    p.qtyAvailable > 0
-                      ? 'text-muted-foreground'
-                      : 'text-destructive'
-                  }>
-                  {p.qtyAvailable} avail
-                </div>
+            </div>
+            <div className="ml-2 text-right whitespace-nowrap">
+              <div className="text-muted-foreground">
+                ${Number(p.casePrice).toFixed(2)}
               </div>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+              <div
+                className={
+                  p.qtyAvailable > 0
+                    ? 'text-muted-foreground'
+                    : 'text-destructive'
+                }>
+                {p.qtyAvailable} avail
+              </div>
+            </div>
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }

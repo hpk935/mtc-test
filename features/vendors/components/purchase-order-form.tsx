@@ -15,6 +15,7 @@ import { formatCurrency } from '@/lib/utils';
 import { createPurchaseOrder, updatePurchaseOrderDraft } from '../actions';
 import type { ActionResult } from '@/types';
 import { navigationProgress } from '@/lib/navigation-progress';
+import { LineItemsScrollArea } from '@/components/line-items-scroll-area';
 import {
   DraftRestoredNotice,
   FormActionBar,
@@ -373,111 +374,115 @@ function PurchaseOrderFormFields({
           </p>
         </div>
 
-        {/* Horizontal scroll on narrow screens. pb-52 reserves vertical room
-            for the product-search dropdown so it isn't clipped by the
-            overflow-x container. */}
-        <div className="-mx-4 overflow-x-auto px-4 pb-52 sm:mx-0 sm:px-0">
-          <div className="min-w-170 space-y-3">
-            <div className="border-b pb-2">
-              <div className={`${LINE_GRID} text-sm font-medium`}>
-                <span>Item Number</span>
-                <span>Description</span>
-                <span className="text-right">Qty</span>
-                <span className="text-right">Unit Cost</span>
-                <span className="text-right">Total</span>
-                <span />
-              </div>
+        <LineItemsScrollArea
+          contentClassName="min-w-170"
+          header={
+            <div className={`${LINE_GRID} text-sm font-medium`}>
+              <span>Item Number</span>
+              <span>Description</span>
+              <span className="text-right">Qty</span>
+              <span className="text-right">Unit Cost</span>
+              <span className="text-right">Total</span>
+              <span />
             </div>
-
-            {/* Enter moves through a line's fields, then on to the next
+          }
+          footer={
+            <div className={`${LINE_GRID} text-sm font-medium`}>
+              <span className="col-span-4 text-right">Subtotal</span>
+              <span className="text-right tabular-nums">
+                {formatCurrency(subtotal)}
+              </span>
+              <span />
+            </div>
+          }>
+          {/* Enter moves through a line's fields, then on to the next
                 line; from the last line it adds a line. */}
-            <div
-              className="space-y-3"
-              onKeyDown={(e) => moveToNextFieldOnEnter(e, addLine)}>
-              {lines.map((l, lineIndex) => (
-                <div key={l.key} className={`${LINE_GRID} items-center`}>
-                  <ProductSearchInput
-                    itemNumber={l.itemNumber}
-                    onUnpick={() =>
-                      updateLine(l.key, {
-                        productId: null,
-                        itemNumber: '',
-                        description: '',
-                      })
+          <div
+            className="space-y-3"
+            onKeyDown={(e) => moveToNextFieldOnEnter(e, addLine)}>
+            {lines.map((l, lineIndex) => (
+              <div key={l.key} className={`${LINE_GRID} items-center`}>
+                <ProductSearchInput
+                  itemNumber={l.itemNumber}
+                  onUnpick={() =>
+                    updateLine(l.key, {
+                      productId: null,
+                      itemNumber: '',
+                      description: '',
+                    })
+                  }
+                  onSelect={(p) => pickProduct(l.key, p)}
+                  focusNext={() => qtyRefs.current.get(l.key)?.focus()}
+                />
+
+                <span className="text-muted-foreground truncate text-sm">
+                  {l.description || '—'}
+                </span>
+
+                <Input
+                  ref={(el) => {
+                    if (el) qtyRefs.current.set(l.key, el);
+                    else qtyRefs.current.delete(l.key);
+                  }}
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label={`Line ${lineIndex + 1} qty`}
+                  value={l.qtyOrdered === 0 ? '' : l.qtyOrdered}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    // Strip everything but digits, then coerce.
+                    const digits = e.target.value.replace(/\D/g, '');
+                    updateLine(l.key, {
+                      qtyOrdered: digits ? Number(digits) : 0,
+                    });
+                  }}
+                  className="h-8 text-right text-sm"
+                />
+
+                <Input
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  aria-label={`Line ${lineIndex + 1} unit cost`}
+                  value={Number(l.unitCost) === 0 ? '' : l.unitCost}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    // Allow digits and a single decimal point.
+                    let v = e.target.value.replace(/[^\d.]/g, '');
+                    const firstDot = v.indexOf('.');
+                    if (firstDot !== -1) {
+                      v =
+                        v.slice(0, firstDot + 1) +
+                        v.slice(firstDot + 1).replace(/\./g, '');
                     }
-                    onSelect={(p) => pickProduct(l.key, p)}
-                    focusNext={() => qtyRefs.current.get(l.key)?.focus()}
-                  />
+                    updateLine(l.key, { unitCost: v });
+                  }}
+                  className="h-8 text-right text-sm"
+                />
 
-                  <span className="text-muted-foreground truncate text-sm">
-                    {l.description || '—'}
-                  </span>
+                <span className="text-right text-sm font-medium tabular-nums">
+                  {formatCurrency(l.qtyOrdered * Number(l.unitCost || 0))}
+                </span>
 
-                  <Input
-                    ref={(el) => {
-                      if (el) qtyRefs.current.set(l.key, el);
-                      else qtyRefs.current.delete(l.key);
-                    }}
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    placeholder="0"
-                    aria-label={`Line ${lineIndex + 1} qty`}
-                    value={l.qtyOrdered === 0 ? '' : l.qtyOrdered}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      // Strip everything but digits, then coerce.
-                      const digits = e.target.value.replace(/\D/g, '');
-                      updateLine(l.key, {
-                        qtyOrdered: digits ? Number(digits) : 0,
-                      });
-                    }}
-                    className="h-8 text-right text-sm"
-                  />
-
-                  <Input
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    aria-label={`Line ${lineIndex + 1} unit cost`}
-                    value={Number(l.unitCost) === 0 ? '' : l.unitCost}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      // Allow digits and a single decimal point.
-                      let v = e.target.value.replace(/[^\d.]/g, '');
-                      const firstDot = v.indexOf('.');
-                      if (firstDot !== -1) {
-                        v =
-                          v.slice(0, firstDot + 1) +
-                          v.slice(firstDot + 1).replace(/\./g, '');
-                      }
-                      updateLine(l.key, { unitCost: v });
-                    }}
-                    className="h-8 text-right text-sm"
-                  />
-
-                  <span className="text-right text-sm font-medium tabular-nums">
-                    {formatCurrency(l.qtyOrdered * Number(l.unitCost || 0))}
-                  </span>
-
-                  <div>
-                    {lines.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        onClick={() => removeLine(l.key)}
-                        tabIndex={-1}>
-                        <Trash2 className="size-4" />
-                      </Button>
-                    )}
-                  </div>
+                <div>
+                  {lines.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      onClick={() => removeLine(l.key)}
+                      tabIndex={-1}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  )}
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
-        </div>
+        </LineItemsScrollArea>
 
         <Button type="button" variant="outline" size="sm" onClick={addLine}>
           <Plus className="mr-2 size-4" />
