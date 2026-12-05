@@ -58,7 +58,8 @@ export const invoices = pgTable('invoices', {
     freightAmount: numeric('freight_amount', { precision: 10, scale: 2 })
         .notNull()
         .default('0'),
-    // Customer credit applied as a discount; already netted out of total.
+    // Old invoices only: credit taken off as a discount, already netted out of
+    // total. Credit is now applied like a payment (payments.credit_from_invoice_number).
     creditAmount: numeric('credit_amount', { precision: 10, scale: 2 })
         .notNull()
         .default('0'),
@@ -114,9 +115,16 @@ export const payments = pgTable('payments', {
     amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
     paymentDate: date('payment_date').notNull(),
     paymentRef: varchar('payment_ref', { length: 50 }),
-    // Set on a credit-use row: a negative payment on the overpaid invoice,
-    // recording which invoice used that credit as a discount.
+    // Credit moving between invoices is a pair of rows. On the overpaid
+    // invoice, a negative row naming the invoice the credit went to...
     appliedToInvoiceNumber: varchar('applied_to_invoice_number', {
+        length: 20,
+    }).references(() => invoices.invoiceNumber),
+    // ...and on that invoice, a positive row naming where it came from, so
+    // the credit pays down its balance. (Invoices from before credit moved
+    // to invoicing took it as a discount instead: invoices.credit_amount,
+    // with no row of this kind.)
+    creditFromInvoiceNumber: varchar('credit_from_invoice_number', {
         length: 20,
     }).references(() => invoices.invoiceNumber),
     createdAt: timestamp('created_at').defaultNow().notNull(),

@@ -41,7 +41,6 @@ export default async function EditOrderPage({
     termCode: data.order.termCode,
     freightAmount: data.order.freightAmount,
     salesTaxAmount: data.order.salesTaxAmount,
-    creditAmount: data.order.creditAmount,
     shippingNote: data.order.shippingNote,
     lineItems: data.items,
   };

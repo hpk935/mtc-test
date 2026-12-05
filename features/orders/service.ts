@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import db from '@/lib/db';
 import { calculateDueDate, todayIso } from '@/lib/dates';
-import { formatCurrency, roundCents } from '@/lib/utils';
+import { roundCents } from '@/lib/utils';
 import { orders, orderItems } from './schema';
 import { getMaxOrderNumber } from './queries';
 import { findCustomerByNumber } from '@/features/customers/queries';
@@ -10,10 +10,6 @@ import { findProductByItemNumber } from '@/features/products/queries';
 import { products } from '@/features/products/schema';
 import { invoices } from '@/features/invoices/schema';
 import { invoiceItems } from '@/features/invoices/schema';
-import {
-    drawCustomerCredit,
-    getCustomerAvailableCredit,
-} from '@/features/invoices/credit';
 import { findTerm } from '@/features/reference-codes/queries';
 import { validateOrderCodes } from '@/features/reference-codes/service';
 import type { CreateOrderInput, UpdateOrderInput } from './validation';
@@ -106,37 +102,6 @@ export async function generateOrderNumber(): Promise<string> {
     return next.toString();
 }
 
-/**
- * The order total after its applied credit, or why that credit isn't
- * allowed: it can't exceed the order total or what the customer has
- * available (not counting this order's own credit when editing).
- */
-async function totalAfterCredit(
-    input: CreateOrderInput,
-    subtotal: number,
-    editingOrderNumber?: string,
-): Promise<{ total: number } | { error: string }> {
-    const totalBeforeCredit = roundCents(
-        subtotal + input.freightAmount + input.salesTaxAmount,
-    );
-    const credit = input.creditAmount;
-    if (credit > totalBeforeCredit) {
-        return { error: 'Credit applied cannot be more than the order total.' };
-    }
-    if (credit > 0) {
-        const available = await getCustomerAvailableCredit(
-            input.customerNumber,
-            editingOrderNumber,
-        );
-        if (credit > available) {
-            return {
-                error: `Credit applied cannot be more than the available credit of ${formatCurrency(available)}.`,
-            };
-        }
-    }
-    return { total: totalBeforeCredit - credit };
-}
-
 export async function createOrderRecord(input: CreateOrderInput) {
     // Validate customer exists
     const customer = await findCustomerByNumber(input.customerNumber);
@@ -193,11 +158,9 @@ export async function createOrderRecord(input: CreateOrderInput) {
         (sum, i) => sum + Number(i.lineTotal),
         0,
     );
-    const priced = await totalAfterCredit(input, subtotal);
-    if ('error' in priced) {
-        return { success: false as const, error: priced.error };
-    }
-    const { total } = priced;
+    const total = roundCents(
+        subtotal + input.freightAmount + input.salesTaxAmount,
+    );
 
     const orderNumber = await generateOrderNumber();
 
@@ -223,7 +186,6 @@ export async function createOrderRecord(input: CreateOrderInput) {
             salesTaxAmount: String(input.salesTaxAmount),
             subtotalAmount: String(Math.round(subtotal * 100) / 100),
             freightAmount: String(input.freightAmount),
-            creditAmount: input.creditAmount.toFixed(2),
             totalAmount: String(Math.round(total * 100) / 100),
             costAmount: String(
                 Math.round(
@@ -333,11 +295,9 @@ export async function updateOrderRecord(
         (sum, i) => sum + Number(i.lineTotal),
         0,
     );
-    const priced = await totalAfterCredit(input, subtotal, orderNumber);
-    if ('error' in priced) {
-        return { success: false as const, error: priced.error };
-    }
-    const { total } = priced;
+    const total = roundCents(
+        subtotal + input.freightAmount + input.salesTaxAmount,
+    );
 
     await db.transaction(async (tx) => {
         await tx
@@ -365,7 +325,6 @@ export async function updateOrderRecord(
                 salesTaxAmount: String(input.salesTaxAmount),
                 subtotalAmount: String(Math.round(subtotal * 100) / 100),
                 freightAmount: String(input.freightAmount),
-                creditAmount: input.creditAmount.toFixed(2),
                 totalAmount: String(Math.round(total * 100) / 100),
                 costAmount: String(
                     Math.round(
@@ -535,8 +494,8 @@ export async function postOrderToInvoice(orderNumber: string) {
     const today = todayIso();
     const term = await findTerm(order.termCode);
     const dueDate = calculateDueDate(today, term?.netDays ?? null);
-    // Credit covered the whole order, so nothing is owed: the invoice is Paid
-    // from the start and won't take a payment that would become new credit.
+    // A $0 order owes nothing: the invoice is Paid from the start and won't
+    // take a payment that would become credit.
     const nothingOwed = Number(order.totalAmount) <= 0;
 
     try {
@@ -563,22 +522,12 @@ export async function postOrderToInvoice(orderNumber: string) {
                 salesTaxAmount: order.salesTaxAmount,
                 subtotalAmount: order.subtotalAmount,
                 freightAmount: order.freightAmount,
-                creditAmount: order.creditAmount,
                 totalAmount: order.totalAmount,
                 costAmount: order.costAmount,
                 balanceDue: order.totalAmount,
                 invoiceStatus: nothingOwed ? 'paid' : 'open',
                 paidDate: nothingOwed ? today : null,
                 shippingNote: order.shippingNote,
-            });
-
-            // Draw the credit this order applied from the customer's
-            // overpaid invoices (throws, rolling back, if it's gone).
-            await drawCustomerCredit(tx, {
-                customerNumber: order.customerNumber,
-                amount: Number(order.creditAmount),
-                usedBy: invoiceNumber,
-                date: today,
             });
 
             // Fetch order items for inventory fulfillment

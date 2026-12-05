@@ -58,6 +58,10 @@ export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
       : invoice.salespersonCode;
   const isVoided = invoice.invoiceStatus === 'voided';
   const hasPayments = Number(invoice.amountPaid) > 0;
+  // What was paid, split into customer credit applied from other invoices
+  // and money received.
+  const creditApplied = Number(invoice.creditApplied);
+  const moneyReceived = Number(invoice.amountPaid) - creditApplied;
 
   return (
     <>
@@ -284,7 +288,7 @@ export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
                 </div>
                 {Number(invoice.creditAmount) > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Credit Applied</span>
+                    <span className="text-gray-500">Credit Deducted</span>
                     <span className="font-medium">
                       −{formatCurrency(invoice.creditAmount)}
                     </span>
@@ -300,12 +304,22 @@ export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
                 </div>
                 {hasPayments && (
                   <>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Amount Paid</span>
-                      <span className="font-medium">
-                        −{formatCurrency(invoice.amountPaid)}
-                      </span>
-                    </div>
+                    {creditApplied > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Credit Applied</span>
+                        <span className="font-medium">
+                          −{formatCurrency(creditApplied)}
+                        </span>
+                      </div>
+                    )}
+                    {moneyReceived > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Amount Paid</span>
+                        <span className="font-medium">
+                          −{formatCurrency(moneyReceived)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-baseline justify-between border-t pt-2">
                       <span className="font-semibold uppercase">
                         {Number(invoice.balanceDue) < 0

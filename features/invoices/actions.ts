@@ -2,8 +2,16 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
-import { updateInvoiceStatusSchema, applyPaymentSchema } from './validation';
-import { updateInvoiceStatusRecord, applyPaymentRecord } from './service';
+import {
+    updateInvoiceStatusSchema,
+    applyPaymentSchema,
+    applyCreditSchema,
+} from './validation';
+import {
+    updateInvoiceStatusRecord,
+    applyPaymentRecord,
+    applyCreditRecord,
+} from './service';
 import type { ActionResult } from '@/types';
 
 export async function updateInvoiceStatus(
@@ -71,6 +79,39 @@ export async function applyPayment(
     if (result.success) {
         revalidatePath(`/invoices/${invoiceNumber}`);
         revalidatePath('/invoices');
+    }
+
+    return result;
+}
+
+export async function applyCredit(
+    invoiceNumber: string,
+    creditAmount: string,
+): Promise<ActionResult> {
+    await requireAdmin();
+
+    const parsed = applyCreditSchema.safeParse({
+        invoiceNumber,
+        creditAmount,
+    });
+
+    if (!parsed.success) {
+        const firstError = parsed.error.issues[0]?.message;
+        return {
+            success: false,
+            error: firstError ?? 'Invalid credit data.',
+        };
+    }
+
+    const result = await applyCreditRecord(
+        parsed.data.invoiceNumber,
+        parseFloat(parsed.data.creditAmount),
+    );
+
+    if (result.success) {
+        // The overpaid invoices the credit came from changed too.
+        revalidatePath('/invoices', 'layout');
+        revalidatePath('/customers', 'layout');
     }
 
     return result;

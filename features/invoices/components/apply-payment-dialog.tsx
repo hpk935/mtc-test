@@ -114,8 +114,8 @@ export function ApplyPaymentDialog({
                   role="alert"
                   className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
                   {formatCurrency(String(excess))} over the balance will be
-                  recorded as customer credit, which can be applied to their
-                  next order.
+                  recorded as customer credit, which can be applied to another
+                  of their invoices.
                 </p>
               )}
             </div>

@@ -30,3 +30,21 @@ export const applyPaymentSchema = z.object({
 });
 
 export type ApplyPaymentInput = z.infer<typeof applyPaymentSchema>;
+
+export const applyCreditSchema = z.object({
+    invoiceNumber: z.string().min(1, 'Invoice number is required.'),
+    creditAmount: z
+        .string()
+        .min(1, 'Credit amount is required.')
+        .refine(
+            (v) => {
+                const n = parseFloat(v);
+                return !isNaN(n) && n > 0;
+            },
+            { message: 'Credit amount must be greater than zero.' },
+        ),
+    // No date: credit is dated the day it's applied, so aging already
+    // reported for past dates doesn't change.
+});
+
+export type ApplyCreditInput = z.infer<typeof applyCreditSchema>;

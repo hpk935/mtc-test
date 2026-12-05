@@ -1,10 +1,9 @@
 // Customer credit: the negative balance left on an invoice by an overpayment.
 // Everything that decides what counts as credit, how much is available, and
 // how it's drawn and given back lives here.
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import db from '@/lib/db';
 import { roundCents } from '@/lib/utils';
-import { orders } from '@/features/orders/schema';
 import { invoices, payments } from './schema';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -19,40 +18,26 @@ function creditInvoicesOf(customerNumber: string) {
 }
 
 /**
- * Credit a customer can still spend: their overpaid invoices, less credit
- * already applied to open orders that aren't invoiced yet. Pass the order
- * being edited so its own credit counts as available.
+ * The part of an invoice's amount paid that is customer credit applied to
+ * it, for selecting alongside `invoices` columns.
  */
+export const creditAppliedSql = sql<string>`(
+    select coalesce(sum(${payments.amount}), 0) from ${payments}
+    where ${payments.invoiceNumber} = ${invoices.invoiceNumber}
+        and ${payments.creditFromInvoiceNumber} is not null)`;
+
+/** Credit a customer can still spend: what their overpaid invoices hold. */
 export async function getCustomerAvailableCredit(
     customerNumber: string,
-    excludeOrderNumber?: string,
+    executor: typeof db | Tx = db,
 ): Promise<number> {
-    const [[credit], [reserved]] = await Promise.all([
-        db
-            .select({
-                total: sql<string>`coalesce(sum(-${invoices.balanceDue}), 0)`,
-            })
-            .from(invoices)
-            .where(creditInvoicesOf(customerNumber)),
-        db
-            .select({
-                total: sql<string>`coalesce(sum(${orders.creditAmount}), 0)`,
-            })
-            .from(orders)
-            .where(
-                and(
-                    eq(orders.customerNumber, customerNumber),
-                    eq(orders.orderStatus, 'open'),
-                    excludeOrderNumber
-                        ? ne(orders.orderNumber, excludeOrderNumber)
-                        : undefined,
-                ),
-            ),
-    ]);
-    return Math.max(
-        0,
-        roundCents(Number(credit.total) - Number(reserved.total)),
-    );
+    const [credit] = await executor
+        .select({
+            total: sql<string>`coalesce(sum(-${invoices.balanceDue}), 0)`,
+        })
+        .from(invoices)
+        .where(creditInvoicesOf(customerNumber));
+    return Math.max(0, roundCents(Number(credit.total)));
 }
 
 /**
@@ -71,18 +56,23 @@ async function changeAmountPaid(tx: Tx, invoiceNumber: string, change: number) {
         .where(eq(invoices.invoiceNumber, invoiceNumber));
 }
 
+/** A reason credit can't be applied, safe to show the user. */
+export class CreditError extends Error {}
+
 /**
- * Draws `amount` of a customer's credit (oldest overpaid invoice first) for
- * the invoice `usedBy`. Each draw is a negative payment row on the credit
- * invoice, so its balance moves back toward $0 and the as-of-date aging still
- * lines up. Throws if the customer no longer has enough credit.
+ * Pays `amount` of the invoice `to` with the customer's credit, drawn from
+ * their overpaid invoices oldest first. Each draw is a pair of payment rows
+ * dated `date`: negative on the overpaid invoice (its balance moves back
+ * toward $0) and positive on `to` (its balance comes down). Balances stay
+ * total − payments, so the as-of-date aging still lines up. Throws a
+ * CreditError if the customer no longer has enough credit.
  */
 export async function drawCustomerCredit(
     tx: Tx,
     draw: {
         customerNumber: string;
         amount: number;
-        usedBy: string;
+        to: string;
         date: string;
     },
 ) {
@@ -102,37 +92,59 @@ export async function drawCustomerCredit(
     for (const credit of credits) {
         if (remaining <= 0) break;
         const take = Math.min(remaining, -Number(credit.balanceDue));
-        await tx.insert(payments).values({
-            invoiceNumber: credit.invoiceNumber,
-            amount: (-take).toFixed(2),
-            paymentDate: draw.date,
-            paymentRef: `Credit used on invoice ${draw.usedBy}`,
-            appliedToInvoiceNumber: draw.usedBy,
-        });
+        await tx.insert(payments).values([
+            {
+                invoiceNumber: credit.invoiceNumber,
+                amount: (-take).toFixed(2),
+                paymentDate: draw.date,
+                paymentRef: `Credit used on invoice ${draw.to}`,
+                appliedToInvoiceNumber: draw.to,
+            },
+            {
+                invoiceNumber: draw.to,
+                amount: take.toFixed(2),
+                paymentDate: draw.date,
+                paymentRef: `Credit from invoice ${credit.invoiceNumber}`,
+                creditFromInvoiceNumber: credit.invoiceNumber,
+            },
+        ]);
         await changeAmountPaid(tx, credit.invoiceNumber, -take);
+        await changeAmountPaid(tx, draw.to, take);
         remaining = roundCents(remaining - take);
     }
 
     if (remaining > 0) {
-        throw new Error('The customer no longer has enough credit available.');
+        throw new CreditError(
+            'The customer no longer has enough credit available.',
+        );
     }
 }
 
 /**
- * Undoes every credit draw made for `usedBy` (when that invoice is voided),
- * returning the credit to the invoices it came from.
+ * Undoes every credit draw that paid `to` (when that invoice is voided): the
+ * credit goes back to the overpaid invoices it came from, and `to` no longer
+ * counts it as paid. Also covers invoices from before credit moved to
+ * invoicing, which took it as a discount and so only have the draw rows.
  */
-export async function restoreCustomerCredit(tx: Tx, usedBy: string) {
-    const draws = await tx
+export async function restoreCustomerCredit(tx: Tx, to: string) {
+    const rows = await tx
         .delete(payments)
-        .where(eq(payments.appliedToInvoiceNumber, usedBy))
+        .where(
+            or(
+                eq(payments.appliedToInvoiceNumber, to),
+                and(
+                    eq(payments.invoiceNumber, to),
+                    isNotNull(payments.creditFromInvoiceNumber),
+                ),
+            ),
+        )
         .returning({
             invoiceNumber: payments.invoiceNumber,
             amount: payments.amount,
         });
 
-    for (const draw of draws) {
-        // A draw is a negative payment; deleting it puts the money back.
-        await changeAmountPaid(tx, draw.invoiceNumber, -Number(draw.amount));
+    for (const row of rows) {
+        // Deleting a payment row takes its amount back out of amount paid.
+        await changeAmountPaid(tx, row.invoiceNumber, -Number(row.amount));
     }
 }

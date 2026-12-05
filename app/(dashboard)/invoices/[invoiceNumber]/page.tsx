@@ -7,6 +7,7 @@ import {
   getInvoiceItems,
   getPaymentsByInvoice,
 } from '@/features/invoices/queries';
+import { getCustomerAvailableCredit } from '@/features/invoices/credit';
 import { InvoiceDetailView } from '@/features/invoices/components/invoice-detail';
 import { requirePermission } from '@/lib/auth';
 import type { InvoiceStatus } from '@/features/invoices/constants';
@@ -33,6 +34,14 @@ export default async function InvoiceDetailPage({
   if (!invoice) {
     notFound();
   }
+
+  // Credit the customer could put toward this invoice, while it's owed.
+  const owed =
+    invoice.invoiceStatus === 'open' ||
+    invoice.invoiceStatus === 'partially_paid';
+  const availableCredit = owed
+    ? await getCustomerAvailableCredit(invoice.customerNumber)
+    : 0;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -70,6 +79,7 @@ export default async function InvoiceDetailPage({
         totalPages={totalPages}
         totalCount={totalCount}
         payments={paymentHistory}
+        availableCredit={availableCredit}
       />
     </div>
   );

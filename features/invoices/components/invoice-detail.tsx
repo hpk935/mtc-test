@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { DataTablePagination } from '@/components/data/data-table-pagination';
 import { InvoiceStatusAction } from './invoice-status-action';
 import { ApplyPaymentDialog } from './apply-payment-dialog';
+import { ApplyCreditDialog } from './apply-credit-dialog';
 import type {
   InvoiceDetail,
   InvoiceItemDetail,
@@ -72,6 +73,8 @@ interface InvoiceDetailViewProps {
   totalPages: number;
   totalCount: number;
   payments: PaymentRecord[];
+  /** The customer's credit from overpaid invoices. */
+  availableCredit: number;
 }
 
 const ITEMS_PAGE_SIZE = 20;
@@ -84,6 +87,7 @@ export function InvoiceDetailView({
   totalPages,
   totalCount,
   payments,
+  availableCredit,
 }: InvoiceDetailViewProps) {
   const salesperson =
     invoice.salespersonFirstName && invoice.salespersonLastName
@@ -195,11 +199,23 @@ export function InvoiceDetailView({
             <CardTitle>Account Receivables</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
+            {/* Amount paid splits into money received and customer credit
+                applied from other invoices. */}
             <DetailRow label="Amount Paid">
-              {formatCurrency(invoice.amountPaid)}
+              {formatCurrency(
+                String(
+                  Number(invoice.amountPaid) - Number(invoice.creditApplied),
+                ),
+              )}
             </DetailRow>
+            {Number(invoice.creditApplied) > 0 && (
+              <DetailRow label="Credit Applied">
+                {formatCurrency(invoice.creditApplied)}
+              </DetailRow>
+            )}
             {Number(invoice.balanceDue) < 0 ? (
-              // Overpaid: the excess is credit for the customer's next order.
+              // Overpaid: the excess is credit the customer can apply to
+              // another invoice.
               <DetailRow label="Credit Balance">
                 <span className="text-green-700 dark:text-green-400">
                   {formatCurrency(String(-Number(invoice.balanceDue)))}
@@ -225,11 +241,16 @@ export function InvoiceDetailView({
             )}
             {(invoiceStatus === 'open' ||
               invoiceStatus === 'partially_paid') && (
-              <div className="pt-2">
+              <div className="flex flex-wrap gap-2 pt-2">
                 <ApplyPaymentDialog
                   invoiceNumber={invoice.invoiceNumber}
                   totalAmount={invoice.totalAmount}
                   balanceDue={invoice.balanceDue}
+                />
+                <ApplyCreditDialog
+                  invoiceNumber={invoice.invoiceNumber}
+                  balanceDue={invoice.balanceDue}
+                  availableCredit={availableCredit}
                 />
               </div>
             )}
@@ -272,7 +293,7 @@ export function InvoiceDetailView({
                           <TableRow key={p.id}>
                             <TableCell>{formatDate(p.paymentDate)}</TableCell>
                             <TableCell className="text-right">
-                              {/* Negative rows are credit used on a later
+                              {/* Negative rows are credit used on another
                                   invoice. */}
                               {Number(p.amount) < 0
                                 ? `−${formatCurrency(String(-Number(p.amount)))}`
@@ -413,7 +434,7 @@ export function InvoiceDetailView({
               {formatCurrency(invoice.freightAmount)}
             </DetailRow>
             {Number(invoice.creditAmount) > 0 && (
-              <DetailRow label="Credit Applied">
+              <DetailRow label="Credit Deducted">
                 −{formatCurrency(invoice.creditAmount)}
               </DetailRow>
             )}

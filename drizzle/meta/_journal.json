@@ -120,6 +120,13 @@
       "when": 1794452278646,
       "tag": "0016_freight_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796431838130,
+      "tag": "0017_credit_on_invoices",
+      "breakpoints": true
     }
   ]
 }

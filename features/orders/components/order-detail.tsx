@@ -317,7 +317,7 @@ export function OrderDetailView({
               {formatCurrency(order.freightAmount)}
             </DetailRow>
             {Number(order.creditAmount) > 0 && (
-              <DetailRow label="Credit Applied">
+              <DetailRow label="Credit Deducted">
                 −{formatCurrency(order.creditAmount)}
               </DetailRow>
             )}

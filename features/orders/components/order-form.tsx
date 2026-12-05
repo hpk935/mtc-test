@@ -34,7 +34,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { ReferenceCodeSelect } from '@/features/reference-codes/components/reference-code-select';
 import type { ReferenceCodeOption } from '@/features/reference-codes/types';
-import { formatDate, roundCents } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
 import { createOrder, updateOrder } from '../actions';
 import type { LastPricePaid } from '../queries';
 import type { ActionResult } from '@/types';
@@ -214,7 +214,6 @@ interface OrderFormInitialData {
   termCode: string;
   freightAmount: string;
   salesTaxAmount: string;
-  creditAmount: string;
   shippingNote: string | null;
   lineItems: {
     itemNumber: string;
@@ -299,14 +298,6 @@ export function OrderForm({
   const [salesTaxAmount, setSalesTaxAmount] = useState(
     initialData?.salesTaxAmount ?? '',
   );
-  // Customer credit (from overpayments) applied as a discount.
-  const [creditApplied, setCreditApplied] = useState(
-    Number(initialData?.creditAmount) > 0 ? initialData!.creditAmount : '',
-  );
-  const [creditInfo, setCreditInfo] = useState<{
-    customerNumber: string | null;
-    available: number;
-  }>({ customerNumber: null, available: 0 });
   const [shippingNote, setShippingNote] = useState(
     initialData?.shippingNote ?? '',
   );
@@ -403,33 +394,6 @@ export function OrderForm({
     return lastPrices.byItem[itemNumber];
   }
 
-  // Credit the selected customer can apply (this order's own counts).
-  useEffect(() => {
-    if (!selectedCustomerNumber) return;
-    let cancelled = false;
-    const params = new URLSearchParams();
-    if (orderNumber) params.set('excludeOrder', orderNumber);
-    fetch(
-      `/api/customers/${encodeURIComponent(selectedCustomerNumber)}/credit?${params}`,
-    )
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (cancelled || !json?.success) return;
-        setCreditInfo({
-          customerNumber: selectedCustomerNumber,
-          available: Number(json.data.available) || 0,
-        });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedCustomerNumber, orderNumber]);
-  const availableCredit =
-    creditInfo.customerNumber === selectedCustomerNumber
-      ? creditInfo.available
-      : 0;
-
   // Load selected ship-to address for edit mode on mount
   useEffect(() => {
     if (!initialData?.shipToId || !initialData?.customerNumber) return;
@@ -486,8 +450,6 @@ export function OrderForm({
 
   async function selectCustomer(customerNumber: string) {
     customerSearch.close();
-    // Credit belongs to a customer; don't carry it to another one.
-    setCreditApplied('');
     // Fetch full customer details + ship-to addresses
     const [custRes, shipRes] = await Promise.all([
       fetch(`/api/customers/${encodeURIComponent(customerNumber)}`),
@@ -697,10 +659,7 @@ export function OrderForm({
   );
   const freight = Number(freightAmount) || 0;
   const tax = Number(salesTaxAmount) || 0;
-  const totalBeforeCredit = subtotal + freight + tax;
-  const credit = Number(creditApplied) || 0;
-  const maxCredit = roundCents(Math.min(availableCredit, totalBeforeCredit));
-  const total = totalBeforeCredit - credit;
+  const total = subtotal + freight + tax;
 
   // --- Toast for action results ---
   useEffect(() => {
@@ -798,13 +757,6 @@ export function OrderForm({
       return;
     }
 
-    if (credit < 0 || credit > maxCredit) {
-      toast.error(
-        `Credit applied must be between $0 and ${formatCurrency(maxCredit)}.`,
-      );
-      return;
-    }
-
     const orderData = {
       customerNumber: customer.customerNumber,
       salespersonCode,
@@ -815,7 +767,6 @@ export function OrderForm({
       termCode,
       freightAmount: freight,
       salesTaxAmount: tax,
-      creditAmount: credit,
       shippingNote,
       lineItems: cleanedLineItems,
     };
@@ -1202,49 +1153,10 @@ export function OrderForm({
             onChange={(e) => setSalesTaxAmount(e.target.value)}
           />
         </div>
-        {(availableCredit > 0 || credit > 0) && (
-          <div className="bg-muted/40 space-y-3 rounded-lg border p-4 sm:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium">
-                Customer credit available: {formatCurrency(availableCredit)}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={maxCredit <= 0}
-                onClick={() => setCreditApplied(maxCredit.toFixed(2))}>
-                Apply credit
-              </Button>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="creditApplied">
-                Credit Applied <OptionalTag />
-              </Label>
-              <Input
-                id="creditApplied"
-                type="number"
-                min={0}
-                max={maxCredit}
-                step="0.01"
-                value={creditApplied}
-                onChange={(e) => setCreditApplied(e.target.value)}
-              />
-            </div>
-          </div>
-        )}
         <div className="space-y-2 sm:col-span-2">
-          <div className="space-y-1 rounded-lg border p-4">
-            {credit > 0 && (
-              <div className="text-muted-foreground flex justify-between text-sm">
-                <span>Credit Applied</span>
-                <span>−{formatCurrency(credit)}</span>
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-              <span className="text-lg font-semibold">Order Total</span>
-              <span className="text-lg font-bold">{formatCurrency(total)}</span>
-            </div>
+          <div className="flex items-center justify-between rounded-lg border p-4">
+            <span className="text-lg font-semibold">Order Total</span>
+            <span className="text-lg font-bold">{formatCurrency(total)}</span>
           </div>
         </div>
         <div className="space-y-2 sm:col-span-2">

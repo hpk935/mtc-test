@@ -55,7 +55,8 @@ export const orders = pgTable('orders', {
     freightAmount: numeric('freight_amount', { precision: 10, scale: 2 })
         .notNull()
         .default('0'),
-    // Customer credit applied as a discount; already netted out of total.
+    // Old orders only: credit taken off at order entry, already netted out of
+    // total. Always 0 now: credit is applied to the invoice once posted.
     creditAmount: numeric('credit_amount', { precision: 10, scale: 2 })
         .notNull()
         .default('0'),

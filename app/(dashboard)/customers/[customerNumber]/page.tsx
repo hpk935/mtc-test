@@ -37,7 +37,7 @@ export default async function CustomerDetailPage({
       getSalespersons(),
       getShipToAddresses(customerNumber),
       getInvoicesByCustomer(customerNumber, { page: invoicesCurrentPage }),
-      // Overpayment credit not yet applied to an order.
+      // Overpayment credit not yet applied to another invoice.
       getCustomerAvailableCredit(customerNumber),
     ]);
 

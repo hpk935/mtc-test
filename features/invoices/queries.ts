@@ -1,6 +1,7 @@
 import { ilike, or, and, count, desc, eq, asc, ne } from 'drizzle-orm';
 import db from '@/lib/db';
 import { invoices, invoiceItems, payments } from './schema';
+import { creditAppliedSql } from './credit';
 import { customers } from '@/features/customers/schema';
 import { orders } from '@/features/orders/schema';
 import { products } from '@/features/products/schema';
@@ -151,6 +152,8 @@ export async function findInvoiceByNumber(invoiceNumber: string) {
             invoiceStatus: invoices.invoiceStatus,
             dueDate: invoices.dueDate,
             amountPaid: invoices.amountPaid,
+            // Part of amountPaid: customer credit applied to this invoice.
+            creditApplied: creditAppliedSql,
             balanceDue: invoices.balanceDue,
             paidDate: invoices.paidDate,
             paymentRef: invoices.paymentRef,
@@ -285,6 +288,7 @@ export async function getInvoicePrintData(invoiceNumber: string) {
             creditAmount: invoices.creditAmount,
             totalAmount: invoices.totalAmount,
             amountPaid: invoices.amountPaid,
+            creditApplied: creditAppliedSql,
             balanceDue: invoices.balanceDue,
             dueDate: invoices.dueDate,
         })
