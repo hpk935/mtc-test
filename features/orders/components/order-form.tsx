@@ -65,6 +65,7 @@ import {
   orderFormHasChanges,
   orderFormSnapshot,
   orderFormValuesSchema,
+  stockHeldBySavedOrder,
   type CustomerInfo,
   type LineItem,
   type OrderFormInitialData,
@@ -300,11 +301,11 @@ function OrderFormFields({
   const [shippingNote, setShippingNote] = useState(initial.shippingNote);
 
   // --- Line items state ---
-  // A draft's stock available may be long out of date: show it as unknown.
-  const [lineItems, setLineItems] = useState<LineItem[]>(() =>
-    draft.restored
-      ? initial.lineItems.map((li) => ({ ...li, qtyAvailable: null }))
-      : initial.lineItems,
+  const [lineItems, setLineItems] = useState<LineItem[]>(initial.lineItems);
+  // Stock the saved order holds already, which it can keep when edited.
+  const stockHeld = useMemo(
+    () => stockHeldBySavedOrder(initialData),
+    [initialData],
   );
 
   // --- Unsaved changes: autosaved as a draft, warned about on leaving ---
@@ -1130,6 +1131,7 @@ function OrderFormFields({
                 key={item.key}
                 item={item}
                 lastPrice={lastPriceFor(item.itemNumber)}
+                stockHeld={stockHeld}
                 onUpdate={(field, value) =>
                   updateLineItem(item.key, field, value)
                 }
@@ -1224,12 +1226,15 @@ function OrderFormFields({
 function LineItemRow({
   item,
   lastPrice,
+  stockHeld,
   onUpdate,
   onRemove,
   canRemove,
 }: {
   item: LineItem;
   lastPrice: LastPricePaid | null | undefined;
+  /** Stock the saved order holds already, by item: see stockHeldBySavedOrder. */
+  stockHeld: Map<string, number>;
   onUpdate: (field: keyof LineItem, value: string | number) => void;
   onRemove: () => void;
   canRemove: boolean;
@@ -1248,7 +1253,10 @@ function LineItemRow({
           onUpdate('itemNumber', product.itemNumber);
           onUpdate('description', product.description);
           onUpdate('unitPrice', Number(product.casePrice));
-          onUpdate('qtyAvailable', product.qtyAvailable);
+          onUpdate(
+            'qtyAvailable',
+            product.qtyAvailable + (stockHeld.get(product.itemNumber) ?? 0),
+          );
           onUpdate('innerCasePrice', Number(product.minimumPackPrice));
           const unitWt =
             product.maxQty > 0

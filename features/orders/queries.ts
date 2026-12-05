@@ -242,6 +242,8 @@ export async function getOrderForEdit(orderNumber: string) {
             discount: orderItems.discount,
             caseWeight: products.caseWeight,
             maxQty: products.maxQty,
+            qtyAvailable: products.qtyAvailable,
+            innerCasePrice: products.minimumPackPrice,
         })
         .from(orderItems)
         .leftJoin(products, eq(orderItems.itemNumber, products.itemNumber))

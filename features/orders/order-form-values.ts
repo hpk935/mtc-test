@@ -77,7 +77,27 @@ export interface OrderFormInitialData {
         discount: string;
         caseWeight: string | null;
         maxQty: number | null;
+        /** The product's stock available: in stock less every open order's
+         *  quantity, this order's included. */
+        qtyAvailable: number | null;
+        /** The product's inner-case price now, for reference. */
+        innerCasePrice: string | null;
     }[];
+}
+
+/**
+ * How many of each item a saved order holds. An open order's stock is
+ * reserved already, and saving an edit frees it before reserving the new
+ * quantities, so it counts toward the stock the order can have.
+ */
+export function stockHeldBySavedOrder(
+    initialData: OrderFormInitialData | undefined,
+): Map<string, number> {
+    const held = new Map<string, number>();
+    for (const li of initialData?.lineItems ?? []) {
+        held.set(li.itemNumber, (held.get(li.itemNumber) ?? 0) + li.qtyOrdered);
+    }
+    return held;
 }
 
 function generateKey(): string {
@@ -120,6 +140,8 @@ export function initialOrderFormValues(
         };
     }
 
+    const held = stockHeldBySavedOrder(initialData);
+
     return {
         customer: {
             customerNumber: initialData.customerNumber,
@@ -146,8 +168,14 @@ export function initialOrderFormValues(
                   qtyOrdered: li.qtyOrdered,
                   unitPrice: Number(li.unitPrice),
                   discount: Number(li.discount),
-                  qtyAvailable: null,
-                  innerCasePrice: null,
+                  qtyAvailable:
+                      li.qtyAvailable === null
+                          ? null
+                          : li.qtyAvailable + (held.get(li.itemNumber) ?? 0),
+                  innerCasePrice:
+                      li.innerCasePrice === null
+                          ? null
+                          : Number(li.innerCasePrice),
                   unitWeight:
                       li.caseWeight != null && li.maxQty
                           ? Number(li.caseWeight) / li.maxQty
@@ -219,12 +247,29 @@ export function orderFormDraft(
         : values;
 }
 
-/** The form's values from a draft kept by `orderFormDraft`. */
+/**
+ * The form's values from a draft kept by `orderFormDraft`. The stock
+ * available a draft noted may be long out of date: a line takes it from the
+ * baseline (a saved order, just loaded) when that has the item, and shows it
+ * as unknown otherwise.
+ */
 export function orderFormFromDraft(
     draft: OrderFormValues,
     baseline: OrderFormValues,
 ): OrderFormValues {
+    const fresh = new Map(
+        baseline.lineItems
+            .filter((li) => li.itemNumber !== '')
+            .map((li) => [li.itemNumber, li.qtyAvailable]),
+    );
+    const restored = {
+        ...draft,
+        lineItems: draft.lineItems.map((li) => ({
+            ...li,
+            qtyAvailable: fresh.get(li.itemNumber) ?? null,
+        })),
+    };
     return draft.orderDate === ''
-        ? { ...draft, orderDate: baseline.orderDate }
-        : draft;
+        ? { ...restored, orderDate: baseline.orderDate }
+        : restored;
 }
