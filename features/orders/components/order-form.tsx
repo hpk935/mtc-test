@@ -4,10 +4,12 @@ import {
   useActionState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import Link from 'next/link';
+import { unstable_rethrow } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   ChevronLeft,
@@ -44,6 +46,30 @@ import { createOrder, updateOrder } from '../actions';
 import type { LastPricePaid } from '../queries';
 import type { ActionResult } from '@/types';
 import { ProductSearchInput } from '@/features/products/components/product-search-input';
+import {
+  DraftRestoredNotice,
+  FormActionBar,
+  LeavePageDialog,
+} from '@/components/unsaved-changes';
+import {
+  useFormDraft,
+  useUnsavedChanges,
+  type FormDraft,
+} from '@/hooks/use-form-draft';
+import {
+  emptyLineItem,
+  initialOrderFormValues,
+  orderFormDraft,
+  orderFormFromDraft,
+  orderFormHasChanges,
+  orderFormSnapshot,
+  orderFormValuesSchema,
+  type CustomerInfo,
+  type LineItem,
+  type OrderFormInitialData,
+  type OrderFormValues,
+  type ShipToAddress,
+} from '../order-form-values';
 
 // --- Types ---
 
@@ -53,42 +79,11 @@ interface Salesperson {
   lastName: string;
 }
 
-interface ShipToAddress {
-  shipToId: string;
-  locationName: string;
-  address1: string;
-  address2: string | null;
-  city: string;
-  stateCode: string;
-  postalCode: string;
-  isFavorite: boolean;
-}
-
 interface CustomerResult {
   customerNumber: string;
   customerName: string;
   primaryContactName: string | null;
   mainEmail: string;
-}
-
-interface LineItem {
-  key: string;
-  itemNumber: string;
-  description: string;
-  qtyOrdered: number;
-  unitPrice: number;
-  discount: number;
-  qtyAvailable: number | null;
-  innerCasePrice: number | null;
-  unitWeight: number | null;
-}
-
-interface CustomerInfo {
-  customerNumber: string;
-  customerName: string;
-  termCode: string;
-  salespersonCode: string;
-  defaultFreightTerm: string;
 }
 
 // Last price paid per item for one customer. null = the customer has never
@@ -137,8 +132,14 @@ function lineTotal(item: LineItem): number {
   return Math.max(0, Math.round(item.qtyOrdered * effectivePrice * 100) / 100);
 }
 
-function generateKey(): string {
-  return Math.random().toString(36).slice(2, 10);
+// Whether `error` is Next.js navigating (e.g. a redirect), not a failure.
+function isNextNavigation(error: unknown): boolean {
+  try {
+    unstable_rethrow(error);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 // --- Debounced search hook ---
@@ -208,29 +209,6 @@ function useDebouncedSearch<T>(
 
 // --- Props ---
 
-interface OrderFormInitialData {
-  customerNumber: string;
-  customerName: string;
-  salespersonCode: string;
-  orderDate: string;
-  customerPoReference: string | null;
-  freightTerm: string;
-  shipToId: string;
-  termCode: string;
-  freightAmount: string;
-  salesTaxAmount: string;
-  shippingNote: string | null;
-  lineItems: {
-    itemNumber: string;
-    description: string | null;
-    qtyOrdered: number;
-    unitPrice: string;
-    discount: string;
-    caseWeight: string | null;
-    maxQty: number | null;
-  }[];
-}
-
 interface OrderFormProps {
   salespersons: Salesperson[];
   termOptions: ReferenceCodeOption[];
@@ -243,35 +221,56 @@ const initialState: ActionResult = { success: false, error: '' };
 
 // --- Component ---
 
-export function OrderForm({
+export function OrderForm(props: OrderFormProps) {
+  const { orderNumber, initialData } = props;
+  const editingOrderNumber = orderNumber && initialData ? orderNumber : null;
+
+  // The form's values with nothing changed: the saved order, or a new one.
+  const baseline = useMemo(
+    () => initialOrderFormValues(initialData, todayIso()),
+    [initialData],
+  );
+  const draft = useFormDraft({
+    key: editingOrderNumber ? `order:${editingOrderNumber}` : 'order:new',
+    base: editingOrderNumber ? orderFormSnapshot(baseline) : '',
+    schema: orderFormValuesSchema,
+  });
+
+  return (
+    <OrderFormFields
+      // Restoring or discarding a draft starts the form over from its values.
+      key={draft.restored ? 'draft' : 'saved'}
+      {...props}
+      baseline={baseline}
+      draft={draft}
+    />
+  );
+}
+
+function OrderFormFields({
   salespersons,
   termOptions,
   freightTermOptions,
   orderNumber,
   initialData,
-}: OrderFormProps) {
+  baseline,
+  draft,
+}: OrderFormProps & {
+  baseline: OrderFormValues;
+  draft: FormDraft<OrderFormValues>;
+}) {
   const isEdit = !!orderNumber && !!initialData;
-
-  const action = isEdit ? updateOrder.bind(null, orderNumber) : createOrder;
-
-  const [state, formAction, pending] = useActionState(action, initialState);
-  const today = todayIso();
+  const initial = draft.restored
+    ? orderFormFromDraft(draft.restored.values, baseline)
+    : baseline;
 
   // --- Customer state ---
   const [customer, setCustomer] = useState<CustomerInfo | null>(
-    initialData
-      ? {
-          customerNumber: initialData.customerNumber,
-          customerName: initialData.customerName,
-          termCode: initialData.termCode,
-          salespersonCode: initialData.salespersonCode,
-          defaultFreightTerm: initialData.freightTerm,
-        }
-      : null,
+    initial.customer,
   );
-  const [shipToId, setShipToId] = useState(initialData?.shipToId ?? '');
+  const [shipToId, setShipToId] = useState(initial.shipToId);
   const [selectedShipTo, setSelectedShipTo] = useState<ShipToAddress | null>(
-    null,
+    initial.shipTo,
   );
   const [shipToQuery, setShipToQuery] = useState('');
   const [shipToResults, setShipToResults] = useState<ShipToAddress[]>([]);
@@ -287,58 +286,78 @@ export function OrderForm({
 
   // --- Order header state ---
   const [salespersonCode, setSalespersonCode] = useState(
-    initialData?.salespersonCode ?? '',
+    initial.salespersonCode,
   );
-  const [orderDate, setOrderDate] = useState(initialData?.orderDate ?? today);
+  const [orderDate, setOrderDate] = useState(initial.orderDate);
   const [customerPoReference, setCustomerPoReference] = useState(
-    initialData?.customerPoReference ?? '',
+    initial.customerPoReference,
   );
-  const [freightTerm, setFreightTerm] = useState(
-    initialData?.freightTerm ?? '',
-  );
-  const [termCode, setTermCode] = useState(initialData?.termCode ?? '');
-  const [freightAmount, setFreightAmount] = useState(
-    initialData?.freightAmount ?? '',
-  );
-  const [salesTaxAmount, setSalesTaxAmount] = useState(
-    initialData?.salesTaxAmount ?? '',
-  );
-  const [shippingNote, setShippingNote] = useState(
-    initialData?.shippingNote ?? '',
-  );
+  const [freightTerm, setFreightTerm] = useState(initial.freightTerm);
+  const [termCode, setTermCode] = useState(initial.termCode);
+  const [freightAmount, setFreightAmount] = useState(initial.freightAmount);
+  const [salesTaxAmount, setSalesTaxAmount] = useState(initial.salesTaxAmount);
+  const [shippingNote, setShippingNote] = useState(initial.shippingNote);
 
   // --- Line items state ---
-  const [lineItems, setLineItems] = useState<LineItem[]>(() => {
-    if (initialData?.lineItems?.length) {
-      return initialData.lineItems.map((li) => ({
-        key: generateKey(),
-        itemNumber: li.itemNumber,
-        description: li.description ?? '',
-        qtyOrdered: li.qtyOrdered,
-        unitPrice: Number(li.unitPrice),
-        discount: Number(li.discount),
-        qtyAvailable: null,
-        innerCasePrice: null,
-        unitWeight:
-          li.caseWeight != null && li.maxQty
-            ? Number(li.caseWeight) / li.maxQty
-            : null,
-      }));
-    }
-    return [
-      {
-        key: generateKey(),
-        itemNumber: '',
-        description: '',
-        qtyOrdered: 1,
-        unitPrice: 0,
-        discount: 0,
-        qtyAvailable: null,
-        innerCasePrice: null,
-        unitWeight: null,
-      },
-    ];
-  });
+  // A draft's stock available may be long out of date: show it as unknown.
+  const [lineItems, setLineItems] = useState<LineItem[]>(() =>
+    draft.restored
+      ? initial.lineItems.map((li) => ({ ...li, qtyAvailable: null }))
+      : initial.lineItems,
+  );
+
+  // --- Unsaved changes: autosaved as a draft, warned about on leaving ---
+  const values = useMemo<OrderFormValues>(
+    () => ({
+      customer,
+      shipToId,
+      shipTo: selectedShipTo,
+      salespersonCode,
+      orderDate,
+      customerPoReference,
+      freightTerm,
+      termCode,
+      freightAmount,
+      salesTaxAmount,
+      shippingNote,
+      lineItems,
+    }),
+    [
+      customer,
+      shipToId,
+      selectedShipTo,
+      salespersonCode,
+      orderDate,
+      customerPoReference,
+      freightTerm,
+      termCode,
+      freightAmount,
+      salesTaxAmount,
+      shippingNote,
+      lineItems,
+    ],
+  );
+  const unsaved = orderFormHasChanges(values, baseline);
+  const draftValues = useMemo(
+    () => orderFormDraft(values, baseline),
+    [values, baseline],
+  );
+  const { markSaved, discardDraft, leaveDialog, draftStatus } =
+    useUnsavedChanges({ draft, values: draftValues, unsaved });
+
+  const save = isEdit ? updateOrder.bind(null, orderNumber) : createOrder;
+  const [state, formAction, pending] = useActionState(
+    async (prev: ActionResult, formData: FormData) => {
+      try {
+        return await save(prev, formData);
+      } catch (error) {
+        // Saving redirects to the order, which Next.js signals by throwing.
+        if (isNextNavigation(error)) markSaved();
+        throw error;
+      }
+    },
+    initialState,
+  );
 
   const selectedCustomerNumber = customer?.customerNumber ?? null;
 
@@ -399,23 +418,27 @@ export function OrderForm({
     return lastPrices.byItem[itemNumber];
   }
 
-  // Load selected ship-to address for edit mode on mount
+  // Opened with a customer chosen (a saved order, or a restored draft): load
+  // how many ship-to addresses it has, and the chosen one if not known yet.
+  const initialCustomerNumber = initial.customer?.customerNumber;
+  const initialShipToId = initial.shipToId;
   useEffect(() => {
-    if (!initialData?.shipToId || !initialData?.customerNumber) return;
+    if (!initialCustomerNumber) return;
     fetch(
-      `/api/customers/${encodeURIComponent(initialData.customerNumber)}/ship-to?pageSize=100`,
+      `/api/customers/${encodeURIComponent(initialCustomerNumber)}/ship-to?pageSize=100`,
     )
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (json?.data) {
           const match = (json.data as ShipToAddress[]).find(
-            (a) => a.shipToId === initialData.shipToId,
+            (a) => a.shipToId === initialShipToId,
           );
-          if (match) setSelectedShipTo(match);
+          // Keep an address picked while this was loading.
+          if (match) setSelectedShipTo((picked) => picked ?? match);
           setShipToTotal(json.total ?? 0);
         }
       });
-  }, [initialData]);
+  }, [initialCustomerNumber, initialShipToId]);
 
   // --- Customer search ---
   const fetchCustomers = useCallback(async (q: string) => {
@@ -430,11 +453,11 @@ export function OrderForm({
   const customerSearch = useDebouncedSearch(fetchCustomers);
   const customerContainerRef = useRef<HTMLDivElement>(null);
 
-  // Set initial display value for edit mode
+  // Show the customer the form opened with (a saved order, or a draft).
   useEffect(() => {
-    if (initialData) {
+    if (initial.customer) {
       customerSearch.setDisplayValue(
-        `${initialData.customerName} (${initialData.customerNumber})`,
+        `${initial.customer.customerName} (${initial.customer.customerNumber})`,
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -528,20 +551,7 @@ export function OrderForm({
 
   // --- Line item handlers ---
   function addLineItem() {
-    setLineItems((prev) => [
-      ...prev,
-      {
-        key: generateKey(),
-        itemNumber: '',
-        description: '',
-        qtyOrdered: 1,
-        unitPrice: 0,
-        discount: 0,
-        qtyAvailable: null,
-        innerCasePrice: null,
-        unitWeight: null,
-      },
-    ]);
+    setLineItems((prev) => [...prev, emptyLineItem()]);
   }
 
   function removeLineItem(key: string) {
@@ -784,6 +794,13 @@ export function OrderForm({
       action={handleSubmit}
       onKeyDown={preventEnterSubmit}
       className="space-y-8">
+      {draft.restored && unsaved && (
+        <DraftRestoredNotice
+          savedAt={draft.restored.savedAt}
+          onDiscard={discardDraft}
+        />
+      )}
+      <LeavePageDialog {...leaveDialog} />
       {/* Customer Selection */}
       <FormSection
         title="Customer"
@@ -1182,10 +1199,8 @@ export function OrderForm({
         </div>
       </FormSection>
 
-      <Separator />
-
-      {/* Actions */}
-      <div className="flex justify-end gap-3">
+      {/* Actions, with the draft's status: pinned while the form scrolls */}
+      <FormActionBar status={draftStatus}>
         <Button variant="outline" asChild>
           <Link href={isEdit ? `/orders/${orderNumber}` : '/orders'}>
             Cancel
@@ -1204,7 +1219,7 @@ export function OrderForm({
               ? 'Save Changes'
               : 'Create Order'}
         </Button>
-      </div>
+      </FormActionBar>
     </form>
   );
 }

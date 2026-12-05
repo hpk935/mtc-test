@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Loader2 } from 'lucide-react';
 import {
+  clickedLink,
   navigationKindForClick,
   navigationProgress,
 } from '@/lib/navigation-progress';
@@ -35,21 +36,10 @@ export function NavigationProgress() {
   // looks already handled.
   useEffect(() => {
     function onClick(event: MouseEvent) {
-      const anchor =
-        event.target instanceof Element
-          ? event.target.closest('a[href]')
-          : null;
-      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const link = clickedLink(event);
+      if (!link) return;
 
-      const kind = navigationKindForClick(
-        event,
-        {
-          href: anchor.href,
-          target: anchor.target,
-          download: anchor.hasAttribute('download'),
-        },
-        window.location.href,
-      );
+      const kind = navigationKindForClick(event, link, window.location.href);
       if (kind) navigationProgress.start(kind);
     }
 

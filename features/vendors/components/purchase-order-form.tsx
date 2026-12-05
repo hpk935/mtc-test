@@ -16,6 +16,16 @@ import { createPurchaseOrder, updatePurchaseOrderDraft } from '../actions';
 import type { ActionResult } from '@/types';
 import { navigationProgress } from '@/lib/navigation-progress';
 import {
+  DraftRestoredNotice,
+  FormActionBar,
+  LeavePageDialog,
+} from '@/components/unsaved-changes';
+import {
+  useFormDraft,
+  useUnsavedChanges,
+  type FormDraft,
+} from '@/hooks/use-form-draft';
+import {
   ignoreKeyboardClick,
   moveToNextFieldOnEnter,
   preventEnterSubmit,
@@ -24,6 +34,18 @@ import {
   ProductSearchInput,
   type ProductSearchResult,
 } from '@/features/products/components/product-search-input';
+import {
+  emptyPurchaseOrderLine,
+  initialPurchaseOrderFormValues,
+  purchaseOrderFormDraft,
+  purchaseOrderFormFromDraft,
+  purchaseOrderFormHasChanges,
+  purchaseOrderFormSnapshot,
+  purchaseOrderFormValuesSchema,
+  type ExistingPurchaseOrder,
+  type PurchaseOrderFormValues,
+  type PurchaseOrderLine,
+} from '../purchase-order-form-values';
 
 type VendorOption = { id: number; vendorCode: string; name: string };
 
@@ -39,102 +61,108 @@ function OptionalTag() {
 const LINE_GRID =
   'grid grid-cols-[minmax(120px,1fr)_minmax(160px,2fr)_88px_104px_104px_36px] gap-3';
 
-type Line = {
-  key: string;
-  // null while the row's product box is empty or being retyped.
-  productId: number | null;
-  itemNumber: string;
-  description: string;
-  qtyOrdered: number;
-  unitCost: string;
-};
+type Line = PurchaseOrderLine;
 
 type PickedLine = Line & { productId: number };
 
-function emptyLine(): Line {
-  return {
-    key: Math.random().toString(36).slice(2, 10),
-    productId: null,
-    itemNumber: '',
-    description: '',
-    qtyOrdered: 0,
-    unitCost: '',
-  };
-}
-
-type ExistingItem = {
-  productId: number;
-  itemNumber: string;
-  description: string;
-  qtyOrdered: number;
-  unitCost: string;
-};
-
-type ExistingPO = {
-  id: number;
-  vendorId: number;
-  orderDate: string;
-  expectedDate: string | null;
-  freightAmount: string;
-  notes: string | null;
-  vessel: string | null;
-  departedDate: string | null;
-  vendorInvoiceNumber: string | null;
-  items: ExistingItem[];
-};
-
-export function PurchaseOrderForm({
-  vendors,
-  purchaseOrder,
-  defaultVendorId,
-  mode = 'create',
-}: {
+type PurchaseOrderFormProps = {
   vendors: VendorOption[];
-  purchaseOrder?: ExistingPO;
+  purchaseOrder?: ExistingPurchaseOrder;
   defaultVendorId?: number;
   mode?: 'create' | 'edit';
+};
+
+export function PurchaseOrderForm(props: PurchaseOrderFormProps) {
+  const { purchaseOrder, defaultVendorId, mode = 'create' } = props;
+  const editing = mode === 'edit' && purchaseOrder ? purchaseOrder : null;
+
+  // The form's values with nothing changed: the saved PO, or a new one.
+  const baseline = useMemo(
+    () =>
+      initialPurchaseOrderFormValues(
+        { purchaseOrder, defaultVendorId },
+        todayIso(),
+      ),
+    [purchaseOrder, defaultVendorId],
+  );
+  const draft = useFormDraft({
+    key: editing ? `purchase-order:${editing.id}` : 'purchase-order:new',
+    base: editing ? purchaseOrderFormSnapshot(baseline) : '',
+    schema: purchaseOrderFormValuesSchema,
+  });
+
+  return (
+    <PurchaseOrderFormFields
+      // Restoring or discarding a draft starts the form over from its values.
+      key={draft.restored ? 'draft' : 'saved'}
+      {...props}
+      baseline={baseline}
+      draft={draft}
+    />
+  );
+}
+
+function PurchaseOrderFormFields({
+  vendors,
+  purchaseOrder,
+  mode = 'create',
+  baseline,
+  draft,
+}: PurchaseOrderFormProps & {
+  baseline: PurchaseOrderFormValues;
+  draft: FormDraft<PurchaseOrderFormValues>;
 }) {
   const isEdit = mode === 'edit';
-  const today = todayIso();
+  const initial = draft.restored
+    ? purchaseOrderFormFromDraft(draft.restored.values, baseline)
+    : baseline;
 
-  const [vendorId, setVendorId] = useState(
-    purchaseOrder?.vendorId
-      ? String(purchaseOrder.vendorId)
-      : defaultVendorId
-        ? String(defaultVendorId)
-        : '',
-  );
-  const [orderDate, setOrderDate] = useState(purchaseOrder?.orderDate ?? today);
-  const [expectedDate, setExpectedDate] = useState(
-    purchaseOrder?.expectedDate ?? '',
-  );
-  const [freightAmount, setFreightAmount] = useState(
-    purchaseOrder?.freightAmount ?? '',
-  );
-  const [notes, setNotes] = useState(purchaseOrder?.notes ?? '');
-  const [vessel, setVessel] = useState(purchaseOrder?.vessel ?? '');
-  const [departedDate, setDepartedDate] = useState(
-    purchaseOrder?.departedDate ?? '',
-  );
+  const [vendorId, setVendorId] = useState(initial.vendorId);
+  const [orderDate, setOrderDate] = useState(initial.orderDate);
+  const [expectedDate, setExpectedDate] = useState(initial.expectedDate);
+  const [freightAmount, setFreightAmount] = useState(initial.freightAmount);
+  const [notes, setNotes] = useState(initial.notes);
+  const [vessel, setVessel] = useState(initial.vessel);
+  const [departedDate, setDepartedDate] = useState(initial.departedDate);
   const [vendorInvoiceNumber, setVendorInvoiceNumber] = useState(
-    purchaseOrder?.vendorInvoiceNumber ?? '',
+    initial.vendorInvoiceNumber,
   );
-
-  const [lines, setLines] = useState<Line[]>(() =>
-    purchaseOrder?.items.length
-      ? purchaseOrder.items.map((i, idx) => ({
-          key: `existing-${idx}`,
-          productId: i.productId,
-          itemNumber: i.itemNumber,
-          description: i.description,
-          qtyOrdered: i.qtyOrdered,
-          unitCost: i.unitCost,
-        }))
-      : [emptyLine()],
-  );
+  const [lines, setLines] = useState<Line[]>(initial.lines);
   const qtyRefs = useRef(new Map<string, HTMLInputElement>());
 
-  const addLine = () => setLines((prev) => [...prev, emptyLine()]);
+  const values = useMemo<PurchaseOrderFormValues>(
+    () => ({
+      vendorId,
+      orderDate,
+      expectedDate,
+      freightAmount,
+      notes,
+      vessel,
+      departedDate,
+      vendorInvoiceNumber,
+      lines,
+    }),
+    [
+      vendorId,
+      orderDate,
+      expectedDate,
+      freightAmount,
+      notes,
+      vessel,
+      departedDate,
+      vendorInvoiceNumber,
+      lines,
+    ],
+  );
+  const unsaved = purchaseOrderFormHasChanges(values, baseline);
+  const draftValues = useMemo(
+    () => purchaseOrderFormDraft(values, baseline),
+    [values, baseline],
+  );
+  const { markSaved, discardDraft, leaveDialog, draftStatus } =
+    useUnsavedChanges({ draft, values: draftValues, unsaved });
+
+  const addLine = () => setLines((prev) => [...prev, emptyPurchaseOrderLine()]);
 
   // Keep at least one row to type the next product into.
   const removeLine = (key: string) =>
@@ -232,6 +260,8 @@ export function PurchaseOrderForm({
         : await createPurchaseOrder(payload);
 
     if (result.success) {
+      // Before navigating, so leaving doesn't warn about unsaved changes.
+      markSaved();
       toast.success(
         isEdit ? 'Purchase order updated.' : 'Purchase order created.',
       );
@@ -257,6 +287,13 @@ export function PurchaseOrderForm({
       action={formAction}
       onKeyDown={preventEnterSubmit}
       className="space-y-8">
+      {draft.restored && unsaved && (
+        <DraftRestoredNotice
+          savedAt={draft.restored.savedAt}
+          onDiscard={discardDraft}
+        />
+      )}
+      <LeavePageDialog {...leaveDialog} />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">
           <Label>Vendor</Label>
@@ -506,7 +543,8 @@ export function PurchaseOrderForm({
         </div>
       </div>
 
-      <div className="flex justify-end gap-3">
+      {/* Actions, with the draft's status: pinned while the form scrolls */}
+      <FormActionBar status={draftStatus}>
         <Button type="button" variant="outline" asChild>
           <Link
             href={
@@ -525,7 +563,7 @@ export function PurchaseOrderForm({
               ? 'Save Changes'
               : 'Create Purchase Order'}
         </Button>
-      </div>
+      </FormActionBar>
     </form>
   );
 }

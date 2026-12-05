@@ -43,6 +43,20 @@ export interface LinkInfo {
     download: boolean;
 }
 
+/** The link a click landed on (or inside), if any. */
+export function clickedLink(event: MouseEvent): LinkInfo | null {
+    const anchor =
+        event.target instanceof Element
+            ? event.target.closest('a[href]')
+            : null;
+    if (!(anchor instanceof HTMLAnchorElement)) return null;
+    return {
+        href: anchor.href,
+        target: anchor.target,
+        download: anchor.hasAttribute('download'),
+    };
+}
+
 /** The navigation a click on `link` starts in this tab, if any. */
 export function navigationKindForClick(
     click: ClickInfo,

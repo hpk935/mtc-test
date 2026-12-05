@@ -20,6 +20,26 @@ export function formatDate(date: Date | string): string {
     }).format(isCalendarDate ? new Date(`${date}T00:00:00Z`) : new Date(date));
 }
 
+/** A moment in Pacific time, e.g. "Dec 4, 3:42 PM". */
+export function formatDateTime(date: Date | number): string {
+    return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: BUSINESS_TIME_ZONE,
+    }).format(date);
+}
+
+/** A time of day in Pacific time, e.g. "3:42 PM". */
+export function formatTime(date: Date | number): string {
+    return new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: BUSINESS_TIME_ZONE,
+    }).format(date);
+}
+
 /** Rounds a dollar amount to whole cents (2 decimal places). */
 export function roundCents(dollars: number): number {
     return Math.round(dollars * 100) / 100;
