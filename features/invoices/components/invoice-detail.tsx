@@ -333,8 +333,12 @@ export function InvoiceDetailView({
                     LineItemsScrollArea), with the column headings, and the
                     pagination below, in view. scroll-pt-10 matches the
                     headings' h-10. Their line is a shadow: a collapsed table
-                    border would scroll away with the rows. */}
-                <Table containerClassName="max-h-[60svh] scroll-pt-10">
+                    border would scroll away with the rows. Changing page
+                    leaves the window where it is; the key starts the box
+                    afresh, at the new page's first row. */}
+                <Table
+                  key={currentPage}
+                  containerClassName="max-h-[60svh] scroll-pt-10">
                   <TableHeader className="bg-card sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--color-border)]">
                     <TableRow>
                       <TableHead>Item</TableHead>
@@ -398,6 +402,7 @@ export function InvoiceDetailView({
                   totalCount={totalCount}
                   pageSize={ITEMS_PAGE_SIZE}
                   label="items"
+                  scroll={false}
                 />
               </>
             )}

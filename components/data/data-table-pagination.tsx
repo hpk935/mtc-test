@@ -14,6 +14,10 @@ interface DataTablePaginationProps {
   pageSize: number;
   label?: string;
   paramName?: string;
+  /** Whether changing page scrolls the window to the top. Turn it off for
+   *  a table that is one section of a longer page, so the reader stays at
+   *  the table. */
+  scroll?: boolean;
 }
 
 export function DataTablePagination({
@@ -23,6 +27,7 @@ export function DataTablePagination({
   pageSize,
   label = 'records',
   paramName = 'page',
+  scroll = true,
 }: DataTablePaginationProps) {
   const router = useAppRouter();
   const pathname = usePathname();
@@ -38,7 +43,7 @@ export function DataTablePagination({
     } else {
       params.set(paramName, String(page));
     }
-    router.push(`${pathname}?${params.toString()}`);
+    router.push(`${pathname}?${params.toString()}`, { scroll });
   }
 
   return (
