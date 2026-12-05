@@ -1,4 +1,4 @@
-import { ilike, or, and, count, desc, eq, asc, ne } from 'drizzle-orm';
+import { ilike, or, and, count, desc, eq, asc, ne, isNull } from 'drizzle-orm';
 import db from '@/lib/db';
 import { invoices, invoiceItems, payments } from './schema';
 import { creditAppliedSql } from './credit';
@@ -247,6 +247,59 @@ export async function getPaymentsByInvoice(invoiceNumber: string) {
 export type PaymentRecord = Awaited<
     ReturnType<typeof getPaymentsByInvoice>
 >[number];
+
+/** Money a customer has paid on their invoices, newest first. */
+export async function getPaymentsByCustomer(
+    customerNumber: string,
+    { page = 1, pageSize = 10 }: { page?: number; pageSize?: number } = {},
+) {
+    const offset = (page - 1) * pageSize;
+    const where = and(
+        eq(invoices.customerNumber, customerNumber),
+        // Money received only: leave out both sides of credit moved between
+        // the customer's invoices.
+        isNull(payments.appliedToInvoiceNumber),
+        isNull(payments.creditFromInvoiceNumber),
+    );
+
+    const [data, [{ total }]] = await Promise.all([
+        db
+            .select({
+                id: payments.id,
+                invoiceNumber: payments.invoiceNumber,
+                amount: payments.amount,
+                paymentDate: payments.paymentDate,
+                paymentRef: payments.paymentRef,
+            })
+            .from(payments)
+            .innerJoin(
+                invoices,
+                eq(payments.invoiceNumber, invoices.invoiceNumber),
+            )
+            .where(where)
+            .orderBy(desc(payments.paymentDate), desc(payments.id))
+            .limit(pageSize)
+            .offset(offset),
+        db
+            .select({ total: count() })
+            .from(payments)
+            .innerJoin(
+                invoices,
+                eq(payments.invoiceNumber, invoices.invoiceNumber),
+            )
+            .where(where),
+    ]);
+
+    return {
+        payments: data,
+        totalCount: total,
+        totalPages: Math.ceil(total / pageSize),
+    };
+}
+
+export type CustomerPaymentItem = Awaited<
+    ReturnType<typeof getPaymentsByCustomer>
+>['payments'][number];
 
 // --- Print ---
 

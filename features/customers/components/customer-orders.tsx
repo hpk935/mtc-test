@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { ClickableRow } from '@/components/data/clickable-row';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -57,72 +56,62 @@ export function PurchaseHistory({
   totalPages,
   currentPage,
 }: PurchaseHistoryProps) {
+  if (totalCount === 0) {
+    return (
+      <div className="text-muted-foreground flex items-center justify-center py-12 text-sm">
+        No invoices for this customer.
+      </div>
+    );
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          Purchase History{' '}
-          <span className="text-muted-foreground font-normal">
-            ({totalCount})
-          </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-4 py-0">
-        {totalCount === 0 ? (
-          <div className="text-muted-foreground flex items-center justify-center py-12 text-sm">
-            No invoices for this customer.
-          </div>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Invoice #</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoices.map((invoice) => (
-                    <ClickableRow
-                      key={invoice.invoiceNumber}
-                      href={`/invoices/${invoice.invoiceNumber}`}>
-                      <TableCell className="font-medium">
-                        <Link href={`/invoices/${invoice.invoiceNumber}`}>
-                          {invoice.invoiceNumber}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{formatDate(invoice.invoiceDate)}</TableCell>
-                      <TableCell className="text-right">
-                        {formatCurrency(invoice.totalAmount)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            STATUS_VARIANT[invoice.invoiceStatus] ?? 'secondary'
-                          }>
-                          {STATUS_LABEL[invoice.invoiceStatus] ??
-                            invoice.invoiceStatus}
-                        </Badge>
-                      </TableCell>
-                    </ClickableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <DataTablePagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              pageSize={PAGE_SIZE}
-              label="invoices"
-              paramName="invoicesPage"
-            />
-          </>
-        )}
-      </CardContent>
-    </Card>
+    <>
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Invoice #</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {invoices.map((invoice) => (
+              <ClickableRow
+                key={invoice.invoiceNumber}
+                href={`/invoices/${invoice.invoiceNumber}`}>
+                <TableCell className="font-medium">
+                  <Link href={`/invoices/${invoice.invoiceNumber}`}>
+                    {invoice.invoiceNumber}
+                  </Link>
+                </TableCell>
+                <TableCell>{formatDate(invoice.invoiceDate)}</TableCell>
+                <TableCell className="text-right">
+                  {formatCurrency(invoice.totalAmount)}
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={
+                      STATUS_VARIANT[invoice.invoiceStatus] ?? 'secondary'
+                    }>
+                    {STATUS_LABEL[invoice.invoiceStatus] ??
+                      invoice.invoiceStatus}
+                  </Badge>
+                </TableCell>
+              </ClickableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <DataTablePagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalCount={totalCount}
+        pageSize={PAGE_SIZE}
+        label="invoices"
+        paramName="invoicesPage"
+      />
+    </>
   );
 }

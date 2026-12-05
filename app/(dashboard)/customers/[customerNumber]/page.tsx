@@ -7,7 +7,10 @@ import {
   getSalespersons,
   getShipToAddresses,
 } from '@/features/customers/queries';
-import { getInvoicesByCustomer } from '@/features/invoices/queries';
+import {
+  getInvoicesByCustomer,
+  getPaymentsByCustomer,
+} from '@/features/invoices/queries';
 import { getCustomerAvailableCredit } from '@/features/invoices/credit';
 import { formatCurrency } from '@/lib/utils';
 import { CustomerForm } from '@/features/customers/components/customer-form';
@@ -17,6 +20,8 @@ import {
   getFreightTermOptions,
 } from '@/features/reference-codes/queries';
 import { PurchaseHistory } from '@/features/customers/components/customer-orders';
+import { PaymentHistory } from '@/features/customers/components/customer-payments';
+import { CustomerHistory } from '@/features/customers/components/customer-history';
 import { requirePermission } from '@/lib/auth';
 
 export default async function CustomerDetailPage({
@@ -24,22 +29,30 @@ export default async function CustomerDetailPage({
   searchParams,
 }: {
   params: Promise<{ customerNumber: string }>;
-  searchParams: Promise<{ invoicesPage?: string }>;
+  searchParams: Promise<{ invoicesPage?: string; paymentsPage?: string }>;
 }) {
   const session = await requirePermission('customers:view');
   const { customerNumber } = await params;
-  const { invoicesPage } = await searchParams;
+  const { invoicesPage, paymentsPage } = await searchParams;
   const invoicesCurrentPage = Math.max(1, Number(invoicesPage) || 1);
+  const paymentsCurrentPage = Math.max(1, Number(paymentsPage) || 1);
 
-  const [customer, salespersons, shipToResult, invoicesResult, credit] =
-    await Promise.all([
-      findCustomerByNumber(customerNumber),
-      getSalespersons(),
-      getShipToAddresses(customerNumber),
-      getInvoicesByCustomer(customerNumber, { page: invoicesCurrentPage }),
-      // Overpayment credit not yet applied to another invoice.
-      getCustomerAvailableCredit(customerNumber),
-    ]);
+  const [
+    customer,
+    salespersons,
+    shipToResult,
+    invoicesResult,
+    paymentsResult,
+    credit,
+  ] = await Promise.all([
+    findCustomerByNumber(customerNumber),
+    getSalespersons(),
+    getShipToAddresses(customerNumber),
+    getInvoicesByCustomer(customerNumber, { page: invoicesCurrentPage }),
+    getPaymentsByCustomer(customerNumber, { page: paymentsCurrentPage }),
+    // Overpayment credit not yet applied to another invoice.
+    getCustomerAvailableCredit(customerNumber),
+  ]);
 
   if (!customer) {
     notFound();
@@ -122,11 +135,25 @@ export default async function CustomerDetailPage({
         </div>
         <div className="xl:col-span-2">
           <div className="sticky top-6">
-            <PurchaseHistory
-              invoices={invoicesResult.invoices}
-              totalCount={invoicesResult.totalCount}
-              totalPages={invoicesResult.totalPages}
-              currentPage={invoicesCurrentPage}
+            <CustomerHistory
+              purchaseCount={invoicesResult.totalCount}
+              paymentCount={paymentsResult.totalCount}
+              purchases={
+                <PurchaseHistory
+                  invoices={invoicesResult.invoices}
+                  totalCount={invoicesResult.totalCount}
+                  totalPages={invoicesResult.totalPages}
+                  currentPage={invoicesCurrentPage}
+                />
+              }
+              payments={
+                <PaymentHistory
+                  payments={paymentsResult.payments}
+                  totalCount={paymentsResult.totalCount}
+                  totalPages={paymentsResult.totalPages}
+                  currentPage={paymentsCurrentPage}
+                />
+              }
             />
           </div>
         </div>
