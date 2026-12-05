@@ -1,3 +1,4 @@
+import { FormPage } from '@/components/form-page';
 import { getSalespersons } from '@/features/customers/queries';
 import { OrderForm } from '@/features/orders/components/order-form';
 import {
@@ -15,18 +16,14 @@ export default async function NewOrderPage() {
   ]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">New Order</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Create a new customer order with line items.
-        </p>
-      </div>
+    <FormPage
+      title="New Order"
+      description="Create a new customer order with line items.">
       <OrderForm
         salespersons={salespersons}
         termOptions={termOptions}
         freightTermOptions={freightTermOptions}
       />
-    </div>
+    </FormPage>
   );
 }

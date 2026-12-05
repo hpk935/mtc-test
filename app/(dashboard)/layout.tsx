@@ -32,7 +32,9 @@ export default async function DashboardLayout({
     <TooltipProvider>
       <SidebarProvider>
         <AppSidebar session={session} permissions={permissions} />
-        <SidebarInset className="min-w-0">
+        {/* A FormPage fills the screen and scrolls its own fields, so the
+            page stops growing with its content. */}
+        <SidebarInset className="min-w-0 has-data-[slot=form-page]:h-svh">
           <header className="flex h-16 shrink-0 items-center justify-between gap-2 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
             <div className="flex min-w-0 items-center gap-2">
               <SidebarTrigger className="-ml-1" />
@@ -47,7 +49,7 @@ export default async function DashboardLayout({
               <ThemeToggle />
             </div>
           </header>
-          <main className="relative flex min-w-0 flex-1 flex-col gap-4 p-4 pt-0">
+          <main className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-4 pt-0">
             {children}
             <Suspense fallback={null}>
               <NavigationProgress />

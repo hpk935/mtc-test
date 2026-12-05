@@ -46,6 +46,7 @@ import { createOrder, updateOrder } from '../actions';
 import type { LastPricePaid } from '../queries';
 import type { ActionResult } from '@/types';
 import { ProductSearchInput } from '@/features/products/components/product-search-input';
+import { FormPageBody } from '@/components/form-page';
 import {
   DraftRestoredNotice,
   FormActionBar,
@@ -793,413 +794,424 @@ function OrderFormFields({
     <form
       action={handleSubmit}
       onKeyDown={preventEnterSubmit}
-      className="space-y-8">
-      {draft.restored && unsaved && (
-        <DraftRestoredNotice
-          savedAt={draft.restored.savedAt}
-          onDiscard={discardDraft}
-        />
-      )}
+      className="flex min-h-0 flex-1 flex-col">
       <LeavePageDialog {...leaveDialog} />
-      {/* Customer Selection */}
-      <FormSection
-        title="Customer"
-        description="Search and select the customer for this order.">
-        <div className="relative sm:col-span-2" ref={customerContainerRef}>
-          <Label htmlFor="customerSearch">Customer</Label>
-          <div className="relative mt-2">
-            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              id="customerSearch"
-              placeholder="Search by name, number, or zip..."
-              value={customerSearch.query}
-              onChange={(e) => customerSearch.setQuery(e.target.value)}
-              onFocus={() =>
-                customerSearch.results.length > 0 &&
-                !customer &&
-                customerSearch.setQuery(customerSearch.query)
-              }
-              className="pr-10 pl-10"
-              disabled={!!customer}
-            />
-            {customer && (
-              <button
-                type="button"
-                onClick={clearCustomer}
-                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2">
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-          {customerSearch.isOpen && customerSearch.results.length > 0 && (
-            <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border shadow-lg">
-              {customerSearch.results.map((r) => (
-                <button
-                  key={r.customerNumber}
-                  type="button"
-                  className="hover:bg-accent flex w-full items-center justify-between px-4 py-3 text-left text-sm first:rounded-t-lg last:rounded-b-lg"
-                  onClick={() => selectCustomer(r.customerNumber)}>
-                  <div>
-                    <div className="font-medium">{r.customerName}</div>
-                    {r.primaryContactName && (
-                      <div className="text-muted-foreground text-xs">
-                        {r.primaryContactName}
-                      </div>
-                    )}
-                  </div>
-                  <span className="text-muted-foreground text-xs">
-                    {r.customerNumber}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {customerSearch.isOpen &&
-            customerSearch.query.trim().length >= 2 &&
-            customerSearch.results.length === 0 &&
-            !customerSearch.isLoading && (
-              <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border p-4 shadow-lg">
-                <p className="text-muted-foreground text-center text-sm">
-                  No customers found.
-                </p>
-              </div>
-            )}
-        </div>
-
-        {customer && shipToTotal > 0 && (
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="shipToSearch">
-              Ship To Address
-              <span className="text-muted-foreground ml-2 text-xs font-normal">
-                {shipToTotal} location{shipToTotal !== 1 ? 's' : ''}
-              </span>
-            </Label>
-
-            {selectedShipTo ? (
-              <div className="bg-muted/50 flex items-center justify-between rounded-lg border px-3 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-sm font-medium">
-                    {selectedShipTo.isFavorite && (
-                      <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                    )}
-                    {selectedShipTo.locationName}
-                  </div>
-                  <div className="text-muted-foreground text-xs">
-                    {selectedShipTo.address1}, {selectedShipTo.city},{' '}
-                    {selectedShipTo.stateCode} {selectedShipTo.postalCode}
-                  </div>
-                </div>
+      <FormPageBody>
+        {draft.restored && unsaved && (
+          <DraftRestoredNotice
+            savedAt={draft.restored.savedAt}
+            onDiscard={discardDraft}
+          />
+        )}
+        {/* Customer Selection */}
+        <FormSection
+          title="Customer"
+          description="Search and select the customer for this order.">
+          <div className="relative sm:col-span-2" ref={customerContainerRef}>
+            <Label htmlFor="customerSearch">Customer</Label>
+            <div className="relative mt-2">
+              <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                id="customerSearch"
+                placeholder="Search by name, number, or zip..."
+                value={customerSearch.query}
+                onChange={(e) => customerSearch.setQuery(e.target.value)}
+                onFocus={() =>
+                  customerSearch.results.length > 0 &&
+                  !customer &&
+                  customerSearch.setQuery(customerSearch.query)
+                }
+                className="pr-10 pl-10"
+                disabled={!!customer}
+              />
+              {customer && (
                 <button
                   type="button"
-                  onClick={clearShipTo}
-                  className="text-muted-foreground hover:text-foreground ml-2 shrink-0">
+                  onClick={clearCustomer}
+                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2">
                   <X className="size-4" />
                 </button>
-              </div>
-            ) : (
-              <div className="relative" ref={shipToContainerRef}>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                    <Input
-                      id="shipToSearch"
-                      placeholder="Search by name, address, city, or zip..."
-                      value={shipToQuery}
-                      onChange={(e) => handleShipToSearch(e.target.value)}
-                      onFocus={handleShipToFocus}
-                      className="pl-10"
-                    />
-                  </div>
-                  <Button
+              )}
+            </div>
+            {customerSearch.isOpen && customerSearch.results.length > 0 && (
+              <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border shadow-lg">
+                {customerSearch.results.map((r) => (
+                  <button
+                    key={r.customerNumber}
                     type="button"
-                    variant={shipToFavoritesOnly ? 'default' : 'outline'}
-                    size="icon"
-                    className="shrink-0"
-                    onClick={toggleShipToFavorites}
-                    title={
-                      shipToFavoritesOnly
-                        ? 'Show all addresses'
-                        : 'Show favorites only'
-                    }>
-                    <Star
-                      className={`size-4 ${shipToFavoritesOnly ? 'fill-current' : ''}`}
-                    />
-                  </Button>
-                </div>
-                {shipToOpen && shipToResults.length > 0 && (
-                  <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border shadow-lg">
-                    <div className="max-h-64 overflow-y-auto">
-                      {shipToResults.map((addr) => (
-                        <button
-                          key={addr.shipToId}
-                          type="button"
-                          className="hover:bg-accent flex w-full items-start gap-2 px-4 py-2.5 text-left text-sm"
-                          onClick={() => selectShipTo(addr)}>
-                          {addr.isFavorite && (
-                            <Star className="mt-0.5 size-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <span className="font-medium">
-                              {addr.locationName}
-                            </span>
-                            <span className="text-muted-foreground block text-xs">
-                              {addr.address1}, {addr.city}, {addr.stateCode}{' '}
-                              {addr.postalCode}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
+                    className="hover:bg-accent flex w-full items-center justify-between px-4 py-3 text-left text-sm first:rounded-t-lg last:rounded-b-lg"
+                    onClick={() => selectCustomer(r.customerNumber)}>
+                    <div>
+                      <div className="font-medium">{r.customerName}</div>
+                      {r.primaryContactName && (
+                        <div className="text-muted-foreground text-xs">
+                          {r.primaryContactName}
+                        </div>
+                      )}
                     </div>
-                    {/* Pagination footer */}
-                    <div className="border-t px-3 py-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground text-xs">
-                          {shipToFilteredTotal} result
-                          {shipToFilteredTotal !== 1 ? 's' : ''}
-                          {shipToQuery.trim() &&
-                          shipToFilteredTotal !== shipToTotal
-                            ? ` (of ${shipToTotal})`
-                            : ''}
-                        </span>
-                        {shipToTotalPages > 1 && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={shipToPage <= 1 || shipToLoading}
-                              className="hover:bg-accent rounded p-0.5 disabled:pointer-events-none disabled:opacity-50"
-                              onClick={() => handleShipToPage(shipToPage - 1)}>
-                              <ChevronLeft className="size-4" />
-                            </button>
-                            <span className="text-muted-foreground min-w-12 text-center text-xs">
-                              {shipToPage} / {shipToTotalPages}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={
-                                shipToPage >= shipToTotalPages || shipToLoading
-                              }
-                              className="hover:bg-accent rounded p-0.5 disabled:pointer-events-none disabled:opacity-50"
-                              onClick={() => handleShipToPage(shipToPage + 1)}>
-                              <ChevronRight className="size-4" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {shipToOpen &&
-                  shipToQuery.trim().length >= 2 &&
-                  shipToResults.length === 0 &&
-                  !shipToLoading && (
-                    <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border p-4 shadow-lg">
-                      <p className="text-muted-foreground text-center text-sm">
-                        No addresses found.
-                      </p>
-                    </div>
-                  )}
+                    <span className="text-muted-foreground text-xs">
+                      {r.customerNumber}
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
+            {customerSearch.isOpen &&
+              customerSearch.query.trim().length >= 2 &&
+              customerSearch.results.length === 0 &&
+              !customerSearch.isLoading && (
+                <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border p-4 shadow-lg">
+                  <p className="text-muted-foreground text-center text-sm">
+                    No customers found.
+                  </p>
+                </div>
+              )}
           </div>
-        )}
-      </FormSection>
 
-      <Separator />
+          {customer && shipToTotal > 0 && (
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="shipToSearch">
+                Ship To Address
+                <span className="text-muted-foreground ml-2 text-xs font-normal">
+                  {shipToTotal} location{shipToTotal !== 1 ? 's' : ''}
+                </span>
+              </Label>
 
-      {/* Order Details */}
-      <FormSection
-        title="Order Details"
-        description="Date, PO reference, sales rep, and shipping terms.">
-        <div className="space-y-2">
-          <Label htmlFor="orderDate">Order Date</Label>
-          <DatePicker
-            id="orderDate"
-            value={orderDate}
-            onChange={setOrderDate}
-            aria-label="Order Date"
+              {selectedShipTo ? (
+                <div className="bg-muted/50 flex items-center justify-between rounded-lg border px-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-sm font-medium">
+                      {selectedShipTo.isFavorite && (
+                        <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                      )}
+                      {selectedShipTo.locationName}
+                    </div>
+                    <div className="text-muted-foreground text-xs">
+                      {selectedShipTo.address1}, {selectedShipTo.city},{' '}
+                      {selectedShipTo.stateCode} {selectedShipTo.postalCode}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearShipTo}
+                    className="text-muted-foreground hover:text-foreground ml-2 shrink-0">
+                    <X className="size-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative" ref={shipToContainerRef}>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                      <Input
+                        id="shipToSearch"
+                        placeholder="Search by name, address, city, or zip..."
+                        value={shipToQuery}
+                        onChange={(e) => handleShipToSearch(e.target.value)}
+                        onFocus={handleShipToFocus}
+                        className="pl-10"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant={shipToFavoritesOnly ? 'default' : 'outline'}
+                      size="icon"
+                      className="shrink-0"
+                      onClick={toggleShipToFavorites}
+                      title={
+                        shipToFavoritesOnly
+                          ? 'Show all addresses'
+                          : 'Show favorites only'
+                      }>
+                      <Star
+                        className={`size-4 ${shipToFavoritesOnly ? 'fill-current' : ''}`}
+                      />
+                    </Button>
+                  </div>
+                  {shipToOpen && shipToResults.length > 0 && (
+                    <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border shadow-lg">
+                      <div className="max-h-64 overflow-y-auto">
+                        {shipToResults.map((addr) => (
+                          <button
+                            key={addr.shipToId}
+                            type="button"
+                            className="hover:bg-accent flex w-full items-start gap-2 px-4 py-2.5 text-left text-sm"
+                            onClick={() => selectShipTo(addr)}>
+                            {addr.isFavorite && (
+                              <Star className="mt-0.5 size-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <span className="font-medium">
+                                {addr.locationName}
+                              </span>
+                              <span className="text-muted-foreground block text-xs">
+                                {addr.address1}, {addr.city}, {addr.stateCode}{' '}
+                                {addr.postalCode}
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                      {/* Pagination footer */}
+                      <div className="border-t px-3 py-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground text-xs">
+                            {shipToFilteredTotal} result
+                            {shipToFilteredTotal !== 1 ? 's' : ''}
+                            {shipToQuery.trim() &&
+                            shipToFilteredTotal !== shipToTotal
+                              ? ` (of ${shipToTotal})`
+                              : ''}
+                          </span>
+                          {shipToTotalPages > 1 && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={shipToPage <= 1 || shipToLoading}
+                                className="hover:bg-accent rounded p-0.5 disabled:pointer-events-none disabled:opacity-50"
+                                onClick={() =>
+                                  handleShipToPage(shipToPage - 1)
+                                }>
+                                <ChevronLeft className="size-4" />
+                              </button>
+                              <span className="text-muted-foreground min-w-12 text-center text-xs">
+                                {shipToPage} / {shipToTotalPages}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={
+                                  shipToPage >= shipToTotalPages ||
+                                  shipToLoading
+                                }
+                                className="hover:bg-accent rounded p-0.5 disabled:pointer-events-none disabled:opacity-50"
+                                onClick={() =>
+                                  handleShipToPage(shipToPage + 1)
+                                }>
+                                <ChevronRight className="size-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {shipToOpen &&
+                    shipToQuery.trim().length >= 2 &&
+                    shipToResults.length === 0 &&
+                    !shipToLoading && (
+                      <div className="bg-popover border-border absolute top-full z-50 mt-1 w-full rounded-lg border p-4 shadow-lg">
+                        <p className="text-muted-foreground text-center text-sm">
+                          No addresses found.
+                        </p>
+                      </div>
+                    )}
+                </div>
+              )}
+            </div>
+          )}
+        </FormSection>
+
+        <Separator />
+
+        {/* Order Details */}
+        <FormSection
+          title="Order Details"
+          description="Date, PO reference, sales rep, and shipping terms.">
+          <div className="space-y-2">
+            <Label htmlFor="orderDate">Order Date</Label>
+            <DatePicker
+              id="orderDate"
+              value={orderDate}
+              onChange={setOrderDate}
+              aria-label="Order Date"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="customerPoReference">
+              Customer PO # <OptionalTag />
+            </Label>
+            <Input
+              id="customerPoReference"
+              placeholder="e.g. PO-12345"
+              value={customerPoReference}
+              onChange={(e) => setCustomerPoReference(e.target.value)}
+              maxLength={50}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="salespersonCode">Salesperson</Label>
+            <Select
+              value={salespersonCode}
+              onValueChange={setSalespersonCode}
+              required>
+              <SelectTrigger id="salespersonCode">
+                <SelectValue placeholder="Select salesperson" />
+              </SelectTrigger>
+              <SelectContent>
+                {salespersons.map((sp) => (
+                  <SelectItem key={sp.employeeId} value={sp.employeeId}>
+                    {sp.firstName} {sp.lastName} ({sp.employeeId})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <ReferenceCodeSelect
+            id="freightTerm"
+            label={
+              <>
+                Freight Term <OptionalTag />
+              </>
+            }
+            placeholder="Select freight term"
+            noneLabel="None"
+            options={freightTermOptions}
+            value={freightTerm}
+            onValueChange={setFreightTerm}
           />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="customerPoReference">
-            Customer PO # <OptionalTag />
-          </Label>
-          <Input
-            id="customerPoReference"
-            placeholder="e.g. PO-12345"
-            value={customerPoReference}
-            onChange={(e) => setCustomerPoReference(e.target.value)}
-            maxLength={50}
+          <ReferenceCodeSelect
+            id="termCode"
+            label="Payment Terms"
+            placeholder="Select payment terms"
+            options={termOptions}
+            value={termCode}
+            onValueChange={setTermCode}
           />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="salespersonCode">Salesperson</Label>
-          <Select
-            value={salespersonCode}
-            onValueChange={setSalespersonCode}
-            required>
-            <SelectTrigger id="salespersonCode">
-              <SelectValue placeholder="Select salesperson" />
-            </SelectTrigger>
-            <SelectContent>
-              {salespersons.map((sp) => (
-                <SelectItem key={sp.employeeId} value={sp.employeeId}>
-                  {sp.firstName} {sp.lastName} ({sp.employeeId})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <ReferenceCodeSelect
-          id="freightTerm"
-          label={
-            <>
-              Freight Term <OptionalTag />
-            </>
-          }
-          placeholder="Select freight term"
-          noneLabel="None"
-          options={freightTermOptions}
-          value={freightTerm}
-          onValueChange={setFreightTerm}
-        />
-        <ReferenceCodeSelect
-          id="termCode"
-          label="Payment Terms"
-          placeholder="Select payment terms"
-          options={termOptions}
-          value={termCode}
-          onValueChange={setTermCode}
-        />
-      </FormSection>
+        </FormSection>
 
-      <Separator />
+        <Separator />
 
-      {/* Line Items */}
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-medium">Line Items</h3>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Add products to this order. Search by item number or description.
-          </p>
-        </div>
+        {/* Line Items */}
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-sm font-medium">Line Items</h3>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Add products to this order. Search by item number or description.
+            </p>
+          </div>
 
-        {/* Horizontal scroll on narrow screens. pb-66 reserves vertical
+          {/* Horizontal scroll on narrow screens. pb-66 reserves vertical
             room (~264px) for the product-search dropdown (max-h-64 + mt-1)
             so it isn't clipped by the overflow-x container. */}
-        <div className="-mx-4 overflow-x-auto px-4 pb-52 sm:mx-0 sm:px-0">
-          <div className="min-w-230 space-y-3">
-            {/* Header */}
-            <div className="border-b pb-2">
-              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
-                <span>Item Number</span>
-                <span>Description</span>
-                <span className="text-right">Qty</span>
-                <span className="text-right">Avail</span>
-                <span className="text-right">Inner Price</span>
-                <span className="text-right">Case Price</span>
-                <span className="text-right">Discount</span>
-                <span className="text-right">Weight</span>
-                <span className="text-right">Total</span>
-                <span />
+          <div className="-mx-4 overflow-x-auto px-4 pb-52 sm:mx-0 sm:px-0">
+            <div className="min-w-230 space-y-3">
+              {/* Header */}
+              <div className="border-b pb-2">
+                <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
+                  <span>Item Number</span>
+                  <span>Description</span>
+                  <span className="text-right">Qty</span>
+                  <span className="text-right">Avail</span>
+                  <span className="text-right">Inner Price</span>
+                  <span className="text-right">Case Price</span>
+                  <span className="text-right">Discount</span>
+                  <span className="text-right">Weight</span>
+                  <span className="text-right">Total</span>
+                  <span />
+                </div>
               </div>
-            </div>
 
-            {/* Rows. Enter moves through a line's fields, then on to the
+              {/* Rows. Enter moves through a line's fields, then on to the
                 next line; from the last line it adds a line. */}
-            <div
-              className="space-y-3"
-              onKeyDown={(e) => moveToNextFieldOnEnter(e, addLineItem)}>
-              {lineItems.map((item) => (
-                <LineItemRow
-                  key={item.key}
-                  item={item}
-                  lastPrice={lastPriceFor(item.itemNumber)}
-                  onUpdate={(field, value) =>
-                    updateLineItem(item.key, field, value)
-                  }
-                  onRemove={() => removeLineItem(item.key)}
-                  canRemove={lineItems.length > 1}
-                />
-              ))}
-            </div>
-
-            {/* Subtotal + Total Weight */}
-            <div className="space-y-1 border-t pt-3">
-              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
-                <span className="col-span-8 text-right">Total Weight</span>
-                <span className="text-right">
-                  {totalWeight.toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  lbs
-                </span>
-                <span />
+              <div
+                className="space-y-3"
+                onKeyDown={(e) => moveToNextFieldOnEnter(e, addLineItem)}>
+                {lineItems.map((item) => (
+                  <LineItemRow
+                    key={item.key}
+                    item={item}
+                    lastPrice={lastPriceFor(item.itemNumber)}
+                    onUpdate={(field, value) =>
+                      updateLineItem(item.key, field, value)
+                    }
+                    onRemove={() => removeLineItem(item.key)}
+                    canRemove={lineItems.length > 1}
+                  />
+                ))}
               </div>
-              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
-                <span className="col-span-8 text-right">Subtotal</span>
-                <span className="text-right">{formatCurrency(subtotal)}</span>
-                <span />
+
+              {/* Subtotal + Total Weight */}
+              <div className="space-y-1 border-t pt-3">
+                <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
+                  <span className="col-span-8 text-right">Total Weight</span>
+                  <span className="text-right">
+                    {totalWeight.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}{' '}
+                    lbs
+                  </span>
+                  <span />
+                </div>
+                <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
+                  <span className="col-span-8 text-right">Subtotal</span>
+                  <span className="text-right">{formatCurrency(subtotal)}</span>
+                  <span />
+                </div>
               </div>
             </div>
           </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={addLineItem}>
+            <Plus className="mr-2 size-4" />
+            Add Line Item
+          </Button>
         </div>
 
-        <Button type="button" variant="outline" size="sm" onClick={addLineItem}>
-          <Plus className="mr-2 size-4" />
-          Add Line Item
-        </Button>
-      </div>
+        <Separator />
 
-      <Separator />
-
-      {/* Totals & Notes */}
-      <FormSection
-        title="Totals & Notes"
-        description="Freight, tax, and any shipping instructions.">
-        <div className="space-y-2">
-          <Label htmlFor="freightAmount">Freight Amount</Label>
-          <Input
-            id="freightAmount"
-            type="number"
-            min={0}
-            step="0.01"
-            value={freightAmount}
-            onChange={(e) => setFreightAmount(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="salesTaxAmount">Sales Tax</Label>
-          <Input
-            id="salesTaxAmount"
-            type="number"
-            min={0}
-            step="0.01"
-            value={salesTaxAmount}
-            onChange={(e) => setSalesTaxAmount(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2 sm:col-span-2">
-          <div className="flex items-center justify-between rounded-lg border p-4">
-            <span className="text-lg font-semibold">Order Total</span>
-            <span className="text-lg font-bold">{formatCurrency(total)}</span>
+        {/* Totals & Notes */}
+        <FormSection
+          title="Totals & Notes"
+          description="Freight, tax, and any shipping instructions.">
+          <div className="space-y-2">
+            <Label htmlFor="freightAmount">Freight Amount</Label>
+            <Input
+              id="freightAmount"
+              type="number"
+              min={0}
+              step="0.01"
+              value={freightAmount}
+              onChange={(e) => setFreightAmount(e.target.value)}
+            />
           </div>
-        </div>
-        <div className="space-y-2 sm:col-span-2">
-          <Label htmlFor="shippingNote">
-            Shipping Note <OptionalTag />
-          </Label>
-          <Textarea
-            id="shippingNote"
-            placeholder="Special shipping instructions..."
-            value={shippingNote}
-            onChange={(e) => setShippingNote(e.target.value)}
-            rows={3}
-          />
-        </div>
-      </FormSection>
+          <div className="space-y-2">
+            <Label htmlFor="salesTaxAmount">Sales Tax</Label>
+            <Input
+              id="salesTaxAmount"
+              type="number"
+              min={0}
+              step="0.01"
+              value={salesTaxAmount}
+              onChange={(e) => setSalesTaxAmount(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <div className="flex items-center justify-between rounded-lg border p-4">
+              <span className="text-lg font-semibold">Order Total</span>
+              <span className="text-lg font-bold">{formatCurrency(total)}</span>
+            </div>
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor="shippingNote">
+              Shipping Note <OptionalTag />
+            </Label>
+            <Textarea
+              id="shippingNote"
+              placeholder="Special shipping instructions..."
+              value={shippingNote}
+              onChange={(e) => setShippingNote(e.target.value)}
+              rows={3}
+            />
+          </div>
+        </FormSection>
+      </FormPageBody>
 
-      {/* Actions, with the draft's status: pinned while the form scrolls */}
+      {/* Actions, with the draft's status: stay put while the fields scroll */}
       <FormActionBar status={draftStatus}>
         <Button variant="outline" asChild>
           <Link href={isEdit ? `/orders/${orderNumber}` : '/orders'}>

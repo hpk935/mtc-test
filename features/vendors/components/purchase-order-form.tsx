@@ -15,6 +15,7 @@ import { formatCurrency } from '@/lib/utils';
 import { createPurchaseOrder, updatePurchaseOrderDraft } from '../actions';
 import type { ActionResult } from '@/types';
 import { navigationProgress } from '@/lib/navigation-progress';
+import { FormPageBody } from '@/components/form-page';
 import {
   DraftRestoredNotice,
   FormActionBar,
@@ -286,264 +287,266 @@ function PurchaseOrderFormFields({
     <form
       action={formAction}
       onKeyDown={preventEnterSubmit}
-      className="space-y-8">
-      {draft.restored && unsaved && (
-        <DraftRestoredNotice
-          savedAt={draft.restored.savedAt}
-          onDiscard={discardDraft}
-        />
-      )}
+      className="flex min-h-0 flex-1 flex-col">
       <LeavePageDialog {...leaveDialog} />
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label>Vendor</Label>
-          <VendorSearchPicker
-            vendors={vendors}
-            value={vendorId}
-            onChange={setVendorId}
+      <FormPageBody>
+        {draft.restored && unsaved && (
+          <DraftRestoredNotice
+            savedAt={draft.restored.savedAt}
+            onDiscard={discardDraft}
           />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
+        )}
+        <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="orderDate">Order Date</Label>
-            <DatePicker
-              id="orderDate"
-              value={orderDate}
-              onChange={setOrderDate}
-              aria-label="Order Date"
+            <Label>Vendor</Label>
+            <VendorSearchPicker
+              vendors={vendors}
+              value={vendorId}
+              onChange={setVendorId}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="expectedDate">
-              Expected Date <OptionalTag />
-            </Label>
-            <DatePicker
-              id="expectedDate"
-              value={expectedDate}
-              onChange={setExpectedDate}
-              aria-label="Expected Date"
-            />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="vessel">
-            Vessel <OptionalTag />
-          </Label>
-          <Input
-            id="vessel"
-            value={vessel}
-            maxLength={100}
-            onChange={(e) => setVessel(e.target.value)}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="departedDate">
-              Departed <OptionalTag />
-            </Label>
-            <DatePicker
-              id="departedDate"
-              value={departedDate}
-              onChange={setDepartedDate}
-              aria-label="Departed"
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="orderDate">Order Date</Label>
+              <DatePicker
+                id="orderDate"
+                value={orderDate}
+                onChange={setOrderDate}
+                aria-label="Order Date"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="expectedDate">
+                Expected Date <OptionalTag />
+              </Label>
+              <DatePicker
+                id="expectedDate"
+                value={expectedDate}
+                onChange={setExpectedDate}
+                aria-label="Expected Date"
+              />
+            </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="vendorInvoiceNumber">
-              Vendor Inv. No. <OptionalTag />
+            <Label htmlFor="vessel">
+              Vessel <OptionalTag />
             </Label>
             <Input
-              id="vendorInvoiceNumber"
-              value={vendorInvoiceNumber}
-              maxLength={50}
-              onChange={(e) => setVendorInvoiceNumber(e.target.value)}
+              id="vessel"
+              value={vessel}
+              maxLength={100}
+              onChange={(e) => setVessel(e.target.value)}
             />
           </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="departedDate">
+                Departed <OptionalTag />
+              </Label>
+              <DatePicker
+                id="departedDate"
+                value={departedDate}
+                onChange={setDepartedDate}
+                aria-label="Departed"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="vendorInvoiceNumber">
+                Vendor Inv. No. <OptionalTag />
+              </Label>
+              <Input
+                id="vendorInvoiceNumber"
+                value={vendorInvoiceNumber}
+                maxLength={50}
+                onChange={(e) => setVendorInvoiceNumber(e.target.value)}
+              />
+            </div>
+          </div>
         </div>
-      </div>
 
-      <Separator />
+        <Separator />
 
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-medium">Line Items</h3>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Add products to this purchase order. Search by item number or
-            description.
-          </p>
-        </div>
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-sm font-medium">Line Items</h3>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Add products to this purchase order. Search by item number or
+              description.
+            </p>
+          </div>
 
-        {/* Horizontal scroll on narrow screens. pb-52 reserves vertical room
+          {/* Horizontal scroll on narrow screens. pb-52 reserves vertical room
             for the product-search dropdown so it isn't clipped by the
             overflow-x container. */}
-        <div className="-mx-4 overflow-x-auto px-4 pb-52 sm:mx-0 sm:px-0">
-          <div className="min-w-170 space-y-3">
-            <div className="border-b pb-2">
-              <div className={`${LINE_GRID} text-sm font-medium`}>
-                <span>Item Number</span>
-                <span>Description</span>
-                <span className="text-right">Qty</span>
-                <span className="text-right">Unit Cost</span>
-                <span className="text-right">Total</span>
-                <span />
+          <div className="-mx-4 overflow-x-auto px-4 pb-52 sm:mx-0 sm:px-0">
+            <div className="min-w-170 space-y-3">
+              <div className="border-b pb-2">
+                <div className={`${LINE_GRID} text-sm font-medium`}>
+                  <span>Item Number</span>
+                  <span>Description</span>
+                  <span className="text-right">Qty</span>
+                  <span className="text-right">Unit Cost</span>
+                  <span className="text-right">Total</span>
+                  <span />
+                </div>
+              </div>
+
+              {/* Enter moves through a line's fields, then on to the next
+                line; from the last line it adds a line. */}
+              <div
+                className="space-y-3"
+                onKeyDown={(e) => moveToNextFieldOnEnter(e, addLine)}>
+                {lines.map((l, lineIndex) => (
+                  <div key={l.key} className={`${LINE_GRID} items-center`}>
+                    <ProductSearchInput
+                      itemNumber={l.itemNumber}
+                      onUnpick={() =>
+                        updateLine(l.key, {
+                          productId: null,
+                          itemNumber: '',
+                          description: '',
+                        })
+                      }
+                      onSelect={(p) => pickProduct(l.key, p)}
+                      focusNext={() => qtyRefs.current.get(l.key)?.focus()}
+                    />
+
+                    <span className="text-muted-foreground truncate text-sm">
+                      {l.description || '—'}
+                    </span>
+
+                    <Input
+                      ref={(el) => {
+                        if (el) qtyRefs.current.set(l.key, el);
+                        else qtyRefs.current.delete(l.key);
+                      }}
+                      type="number"
+                      min={1}
+                      step={1}
+                      inputMode="numeric"
+                      placeholder="0"
+                      aria-label={`Line ${lineIndex + 1} qty`}
+                      value={l.qtyOrdered === 0 ? '' : l.qtyOrdered}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        // Strip everything but digits, then coerce.
+                        const digits = e.target.value.replace(/\D/g, '');
+                        updateLine(l.key, {
+                          qtyOrdered: digits ? Number(digits) : 0,
+                        });
+                      }}
+                      className="h-8 text-right text-sm"
+                    />
+
+                    <Input
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      aria-label={`Line ${lineIndex + 1} unit cost`}
+                      value={Number(l.unitCost) === 0 ? '' : l.unitCost}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        // Allow digits and a single decimal point.
+                        let v = e.target.value.replace(/[^\d.]/g, '');
+                        const firstDot = v.indexOf('.');
+                        if (firstDot !== -1) {
+                          v =
+                            v.slice(0, firstDot + 1) +
+                            v.slice(firstDot + 1).replace(/\./g, '');
+                        }
+                        updateLine(l.key, { unitCost: v });
+                      }}
+                      className="h-8 text-right text-sm"
+                    />
+
+                    <span className="text-right text-sm font-medium tabular-nums">
+                      {formatCurrency(l.qtyOrdered * Number(l.unitCost || 0))}
+                    </span>
+
+                    <div>
+                      {lines.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          onClick={() => removeLine(l.key)}
+                          tabIndex={-1}>
+                          <Trash2 className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-
-            {/* Enter moves through a line's fields, then on to the next
-                line; from the last line it adds a line. */}
-            <div
-              className="space-y-3"
-              onKeyDown={(e) => moveToNextFieldOnEnter(e, addLine)}>
-              {lines.map((l, lineIndex) => (
-                <div key={l.key} className={`${LINE_GRID} items-center`}>
-                  <ProductSearchInput
-                    itemNumber={l.itemNumber}
-                    onUnpick={() =>
-                      updateLine(l.key, {
-                        productId: null,
-                        itemNumber: '',
-                        description: '',
-                      })
-                    }
-                    onSelect={(p) => pickProduct(l.key, p)}
-                    focusNext={() => qtyRefs.current.get(l.key)?.focus()}
-                  />
-
-                  <span className="text-muted-foreground truncate text-sm">
-                    {l.description || '—'}
-                  </span>
-
-                  <Input
-                    ref={(el) => {
-                      if (el) qtyRefs.current.set(l.key, el);
-                      else qtyRefs.current.delete(l.key);
-                    }}
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    placeholder="0"
-                    aria-label={`Line ${lineIndex + 1} qty`}
-                    value={l.qtyOrdered === 0 ? '' : l.qtyOrdered}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      // Strip everything but digits, then coerce.
-                      const digits = e.target.value.replace(/\D/g, '');
-                      updateLine(l.key, {
-                        qtyOrdered: digits ? Number(digits) : 0,
-                      });
-                    }}
-                    className="h-8 text-right text-sm"
-                  />
-
-                  <Input
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    aria-label={`Line ${lineIndex + 1} unit cost`}
-                    value={Number(l.unitCost) === 0 ? '' : l.unitCost}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      // Allow digits and a single decimal point.
-                      let v = e.target.value.replace(/[^\d.]/g, '');
-                      const firstDot = v.indexOf('.');
-                      if (firstDot !== -1) {
-                        v =
-                          v.slice(0, firstDot + 1) +
-                          v.slice(firstDot + 1).replace(/\./g, '');
-                      }
-                      updateLine(l.key, { unitCost: v });
-                    }}
-                    className="h-8 text-right text-sm"
-                  />
-
-                  <span className="text-right text-sm font-medium tabular-nums">
-                    {formatCurrency(l.qtyOrdered * Number(l.unitCost || 0))}
-                  </span>
-
-                  <div>
-                    {lines.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        onClick={() => removeLine(l.key)}
-                        tabIndex={-1}>
-                        <Trash2 className="size-4" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
+
+          <Button type="button" variant="outline" size="sm" onClick={addLine}>
+            <Plus className="mr-2 size-4" />
+            Add Line Item
+          </Button>
         </div>
 
-        <Button type="button" variant="outline" size="sm" onClick={addLine}>
-          <Plus className="mr-2 size-4" />
-          Add Line Item
-        </Button>
-      </div>
+        <Separator />
 
-      <Separator />
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="notes">
-            Notes <OptionalTag />
-          </Label>
-          <Textarea
-            id="notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={4}
-            maxLength={2000}
-            placeholder="Internal notes for this purchase order"
-          />
-        </div>
-        <div className="space-y-4">
+        <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="freightAmount">
-              Freight <OptionalTag />
+            <Label htmlFor="notes">
+              Notes <OptionalTag />
             </Label>
-            <Input
-              id="freightAmount"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={freightAmount}
-              onChange={(e) => {
-                // Allow digits and a single decimal point.
-                let v = e.target.value.replace(/[^\d.]/g, '');
-                const firstDot = v.indexOf('.');
-                if (firstDot !== -1) {
-                  v =
-                    v.slice(0, firstDot + 1) +
-                    v.slice(firstDot + 1).replace(/\./g, '');
-                }
-                setFreightAmount(v);
-              }}
+            <Textarea
+              id="notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={4}
+              maxLength={2000}
+              placeholder="Internal notes for this purchase order"
             />
           </div>
-          <div className="border-t pt-4 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span className="tabular-nums">{formatCurrency(subtotal)}</span>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="freightAmount">
+                Freight <OptionalTag />
+              </Label>
+              <Input
+                id="freightAmount"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={freightAmount}
+                onChange={(e) => {
+                  // Allow digits and a single decimal point.
+                  let v = e.target.value.replace(/[^\d.]/g, '');
+                  const firstDot = v.indexOf('.');
+                  if (firstDot !== -1) {
+                    v =
+                      v.slice(0, firstDot + 1) +
+                      v.slice(firstDot + 1).replace(/\./g, '');
+                  }
+                  setFreightAmount(v);
+                }}
+              />
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Freight</span>
-              <span className="tabular-nums">
-                {formatCurrency(Number(freightAmount || 0))}
-              </span>
-            </div>
-            <div className="mt-1 flex justify-between font-semibold">
-              <span>Total</span>
-              <span className="tabular-nums">{formatCurrency(total)}</span>
+            <div className="border-t pt-4 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span className="tabular-nums">{formatCurrency(subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Freight</span>
+                <span className="tabular-nums">
+                  {formatCurrency(Number(freightAmount || 0))}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between font-semibold">
+                <span>Total</span>
+                <span className="tabular-nums">{formatCurrency(total)}</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </FormPageBody>
 
-      {/* Actions, with the draft's status: pinned while the form scrolls */}
+      {/* Actions, with the draft's status: stay put while the fields scroll */}
       <FormActionBar status={draftStatus}>
         <Button type="button" variant="outline" asChild>
           <Link

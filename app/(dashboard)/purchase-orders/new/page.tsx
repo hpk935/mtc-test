@@ -1,4 +1,5 @@
 import { requireAdmin } from '@/lib/auth';
+import { FormPage } from '@/components/form-page';
 import { getActiveVendorsForSelect } from '@/features/vendors/queries';
 import { PurchaseOrderForm } from '@/features/vendors/components/purchase-order-form';
 
@@ -15,20 +16,14 @@ export default async function NewPurchaseOrderPage({
     Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          New Purchase Order
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Draft a purchase order. Stock only updates when items are received.
-        </p>
-      </div>
+    <FormPage
+      title="New Purchase Order"
+      description="Draft a purchase order. Stock only updates when items are received.">
       <PurchaseOrderForm
         vendors={vendors}
         defaultVendorId={defaultVendorId}
         mode="create"
       />
-    </div>
+    </FormPage>
   );
 }
