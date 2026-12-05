@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation';
-import { FormPage } from '@/components/form-page';
 import { parseIdParam } from '@/lib/params';
 import {
   findPurchaseOrderById,
@@ -34,9 +33,15 @@ export default async function EditPurchaseOrderPage({
   const vendors = await getActiveVendorsForSelect();
 
   return (
-    <FormPage
-      title={`Edit ${po.poNumber}`}
-      description="Modify a draft purchase order.">
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Edit {po.poNumber}
+        </h1>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Modify a draft purchase order.
+        </p>
+      </div>
       <PurchaseOrderForm
         vendors={vendors}
         mode="edit"
@@ -59,6 +64,6 @@ export default async function EditPurchaseOrderPage({
           })),
         }}
       />
-    </FormPage>
+    </div>
   );
 }

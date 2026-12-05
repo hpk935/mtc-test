@@ -118,8 +118,8 @@ export function DraftStatusLine({ status }: { status: DraftStatus }) {
 }
 
 /**
- * A form's Cancel / Save row with its draft status: the footer of a FormPage,
- * below its scrolling fields, so both are always in view.
+ * A form's Cancel / Save row with its draft status, pinned to the bottom of
+ * the screen while the form scrolls, so both are always in view.
  */
 export function FormActionBar({
   status,
@@ -129,7 +129,7 @@ export function FormActionBar({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3">
+    <div className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3 supports-backdrop-filter:backdrop-blur">
       <div data-slot="draft-status" aria-live="polite">
         <DraftStatusLine status={status} />
       </div>

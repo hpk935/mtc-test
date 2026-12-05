@@ -1,5 +1,4 @@
 import { notFound, redirect } from 'next/navigation';
-import { FormPage } from '@/components/form-page';
 import { getSalespersons } from '@/features/customers/queries';
 import { getOrderForEdit } from '@/features/orders/queries';
 import { OrderForm } from '@/features/orders/components/order-form';
@@ -47,9 +46,15 @@ export default async function EditOrderPage({
   };
 
   return (
-    <FormPage
-      title={`Edit Order ${orderNumber}`}
-      description="Update order details and line items.">
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Edit Order {orderNumber}
+        </h1>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Update order details and line items.
+        </p>
+      </div>
       <OrderForm
         salespersons={salespersons}
         termOptions={termOptions}
@@ -57,6 +62,6 @@ export default async function EditOrderPage({
         orderNumber={orderNumber}
         initialData={initialData}
       />
-    </FormPage>
+    </div>
   );
 }
