@@ -202,13 +202,13 @@
         margin: 8mm;
     }
 
-    /* The pick list numbers its pages ("Page 1 of 2") in the bottom
-       margin, through a named page set on body as above. */
-    body:has(.print-pick-list) {
-        page: pick-list;
+    /* The pick list and invoice number their pages ("Page 1 of 2") in the
+       bottom margin, through a named page set on body as above. */
+    body:has(.print-pick-list, .print-invoice) {
+        page: numbered;
     }
 
-    @page pick-list {
+    @page numbered {
         @bottom-center {
             content: 'Page ' counter(page) ' of ' counter(pages);
             font-family: ui-sans-serif, system-ui, sans-serif;
