@@ -47,6 +47,8 @@ import type { LastPricePaid } from '../queries';
 import type { ActionResult } from '@/types';
 import { ProductSearchInput } from '@/features/products/components/product-search-input';
 import { LineItemsScrollArea } from '@/components/line-items-scroll-area';
+import { MoneyInput } from '@/components/money-input';
+import { parseMoney } from '@/lib/money';
 import {
   DraftRestoredNotice,
   FormActionBar,
@@ -1156,24 +1158,22 @@ function OrderFormFields({
         description="Freight, tax, and any shipping instructions.">
         <div className="space-y-2">
           <Label htmlFor="freightAmount">Freight Amount</Label>
-          <Input
+          <MoneyInput
             id="freightAmount"
-            type="number"
-            min={0}
-            step="0.01"
-            value={freightAmount}
-            onChange={(e) => setFreightAmount(e.target.value)}
+            value={parseMoney(freightAmount)}
+            onValueChange={(value) =>
+              setFreightAmount(value === null ? '' : String(value))
+            }
           />
         </div>
         <div className="space-y-2">
           <Label htmlFor="salesTaxAmount">Sales Tax</Label>
-          <Input
+          <MoneyInput
             id="salesTaxAmount"
-            type="number"
-            min={0}
-            step="0.01"
-            value={salesTaxAmount}
-            onChange={(e) => setSalesTaxAmount(e.target.value)}
+            value={parseMoney(salesTaxAmount)}
+            onValueChange={(value) =>
+              setSalesTaxAmount(value === null ? '' : String(value))
+            }
           />
         </div>
         <div className="space-y-2 sm:col-span-2">
@@ -1301,13 +1301,10 @@ function LineItemRow({
         {item.unitPrice ? formatCurrency(item.unitPrice) : '—'}
       </span>
 
-      {/* Discount */}
-      <Input
-        type="number"
-        min={0}
-        step="0.01"
-        value={item.discount === 0 ? '' : item.discount}
-        onChange={(e) => onUpdate('discount', Number(e.target.value) || 0)}
+      {/* Discount: the price charged instead of the case price; 0 for none */}
+      <MoneyInput
+        value={item.discount === 0 ? null : item.discount}
+        onValueChange={(value) => onUpdate('discount', value ?? 0)}
         onFocus={(e) => e.target.select()}
         className="h-8 text-right text-sm"
       />
