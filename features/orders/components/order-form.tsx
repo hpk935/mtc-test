@@ -1088,11 +1088,11 @@ function OrderFormFields({
         <LineItemsScrollArea
           contentClassName="min-w-230"
           header={
-            <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
+            <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_56px_64px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
               <span>Item Number</span>
               <span>Description</span>
-              <span className="text-right">Qty</span>
               <span className="text-right">Avail</span>
+              <span className="text-right">Qty</span>
               <span className="text-right">Inner Price</span>
               <span className="text-right">Case Price</span>
               <span className="text-right">Discount</span>
@@ -1103,7 +1103,7 @@ function OrderFormFields({
           }
           footer={
             <div className="space-y-1">
-              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
+              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_56px_64px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
                 <span className="col-span-8 text-right">Total Weight</span>
                 <span className="text-right">
                   {totalWeight.toLocaleString(undefined, {
@@ -1114,7 +1114,7 @@ function OrderFormFields({
                 </span>
                 <span />
               </div>
-              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
+              <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_56px_64px_88px_88px_80px_72px_88px_36px] gap-3 text-sm font-medium">
                 <span className="col-span-8 text-right">Subtotal</span>
                 <span className="text-right">{formatCurrency(subtotal)}</span>
                 <span />
@@ -1241,7 +1241,7 @@ function LineItemRow({
 }) {
   const qtyRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_64px_56px_88px_88px_80px_72px_88px_36px] items-center gap-3">
+    <div className="grid grid-cols-[minmax(120px,1fr)_minmax(120px,2fr)_56px_64px_88px_88px_80px_72px_88px_36px] items-center gap-3">
       {/* Product search */}
       <ProductSearchInput
         itemNumber={item.itemNumber}
@@ -1272,6 +1272,12 @@ function LineItemRow({
         {item.description || '—'}
       </span>
 
+      {/* Available Qty */}
+      <span
+        className={`text-right text-sm ${item.qtyAvailable !== null && item.qtyAvailable < item.qtyOrdered ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
+        {item.qtyAvailable !== null ? item.qtyAvailable : '—'}
+      </span>
+
       {/* Quantity */}
       <Input
         ref={qtyRef}
@@ -1282,12 +1288,6 @@ function LineItemRow({
         onFocus={(e) => e.target.select()}
         className="h-8 text-right text-sm"
       />
-
-      {/* Available Qty */}
-      <span
-        className={`text-right text-sm ${item.qtyAvailable !== null && item.qtyAvailable < item.qtyOrdered ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
-        {item.qtyAvailable !== null ? item.qtyAvailable : '—'}
-      </span>
 
       {/* Inner Case Price (read-only reference) */}
       <span className="text-muted-foreground text-right text-sm">
