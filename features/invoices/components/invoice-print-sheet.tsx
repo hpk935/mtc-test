@@ -85,7 +85,7 @@ export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/mtc-logo.webp"
-                alt="MTC Trading Co."
+                alt={COMPANY.legalName}
                 className="h-auto w-10"
               />
               <div>
@@ -96,7 +96,7 @@ export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
                   {COMPANY.address1}, {COMPANY.cityStateZip}
                 </p>
                 <p className="text-sm text-gray-500">
-                  Tel: {COMPANY.phone} &middot; Fax: {COMPANY.fax}
+                  Tel: {COMPANY.phone} &middot; {COMPANY.email}
                 </p>
               </div>
             </div>

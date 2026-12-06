@@ -201,6 +201,21 @@
         size: letter landscape;
         margin: 8mm;
     }
+
+    /* The pick list numbers its pages ("Page 1 of 2") in the bottom
+       margin, through a named page set on body as above. */
+    body:has(.print-pick-list) {
+        page: pick-list;
+    }
+
+    @page pick-list {
+        @bottom-center {
+            content: 'Page ' counter(page) ' of ' counter(pages);
+            font-family: ui-sans-serif, system-ui, sans-serif;
+            font-size: 9pt;
+            color: #4b5563;
+        }
+    }
 }
 
 /* Navigation loading indicator (components/navigation-progress.tsx). It fades

@@ -36,3 +36,18 @@ export function buildPickList<T extends PickListItem>(items: T[]) {
 
     return { lines, totals };
 }
+
+/** Lines on each printed page, as on the legacy form. */
+export const LINES_PER_PAGE = 15;
+
+/**
+ * The lines split into printed pages of LINES_PER_PAGE, each printed under
+ * the whole header. An order with no lines still prints one page.
+ */
+export function pickListPages<T>(lines: T[]): T[][] {
+    const pages: T[][] = [];
+    for (let i = 0; i < lines.length; i += LINES_PER_PAGE) {
+        pages.push(lines.slice(i, i + LINES_PER_PAGE));
+    }
+    return pages.length > 0 ? pages : [[]];
+}
