@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { todayIso } from '@/lib/dates';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/money-input';
+import { parseMoney } from '@/lib/money';
 import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
@@ -442,23 +444,18 @@ function PurchaseOrderFormFields({
                   className="h-8 text-right text-sm"
                 />
 
-                <Input
-                  inputMode="decimal"
+                <MoneyInput
                   placeholder="0.00"
                   aria-label={`Line ${lineIndex + 1} unit cost`}
-                  value={Number(l.unitCost) === 0 ? '' : l.unitCost}
+                  value={
+                    Number(l.unitCost) === 0 ? null : parseMoney(l.unitCost)
+                  }
                   onFocus={(e) => e.target.select()}
-                  onChange={(e) => {
-                    // Allow digits and a single decimal point.
-                    let v = e.target.value.replace(/[^\d.]/g, '');
-                    const firstDot = v.indexOf('.');
-                    if (firstDot !== -1) {
-                      v =
-                        v.slice(0, firstDot + 1) +
-                        v.slice(firstDot + 1).replace(/\./g, '');
-                    }
-                    updateLine(l.key, { unitCost: v });
-                  }}
+                  onValueChange={(value) =>
+                    updateLine(l.key, {
+                      unitCost: value === null ? '' : String(value),
+                    })
+                  }
                   className="h-8 text-right text-sm"
                 />
 
@@ -511,22 +508,13 @@ function PurchaseOrderFormFields({
             <Label htmlFor="freightAmount">
               Freight <OptionalTag />
             </Label>
-            <Input
+            <MoneyInput
               id="freightAmount"
-              inputMode="decimal"
               placeholder="0.00"
-              value={freightAmount}
-              onChange={(e) => {
-                // Allow digits and a single decimal point.
-                let v = e.target.value.replace(/[^\d.]/g, '');
-                const firstDot = v.indexOf('.');
-                if (firstDot !== -1) {
-                  v =
-                    v.slice(0, firstDot + 1) +
-                    v.slice(firstDot + 1).replace(/\./g, '');
-                }
-                setFreightAmount(v);
-              }}
+              value={parseMoney(freightAmount)}
+              onValueChange={(value) =>
+                setFreightAmount(value === null ? '' : String(value))
+              }
             />
           </div>
           <div className="border-t pt-4 text-sm">
