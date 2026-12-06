@@ -1279,12 +1279,19 @@ function LineItemRow({
       </span>
 
       {/* Quantity */}
+      {/* Blank (0) while retyping; saving asks for at least 1. */}
       <Input
         ref={qtyRef}
         type="number"
         min={1}
-        value={item.qtyOrdered}
-        onChange={(e) => onUpdate('qtyOrdered', Number(e.target.value) || 1)}
+        step={1}
+        inputMode="numeric"
+        placeholder="0"
+        value={item.qtyOrdered === 0 ? '' : item.qtyOrdered}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, '');
+          onUpdate('qtyOrdered', digits ? Number(digits) : 0);
+        }}
         onFocus={(e) => e.target.select()}
         className="h-8 text-right text-sm"
       />
