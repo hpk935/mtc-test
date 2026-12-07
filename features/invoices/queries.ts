@@ -270,6 +270,7 @@ export async function getPaymentsByCustomer(
                 invoiceNumber: payments.invoiceNumber,
                 amount: payments.amount,
                 paymentDate: payments.paymentDate,
+                paymentMethod: payments.paymentMethod,
                 paymentRef: payments.paymentRef,
             })
             .from(payments)

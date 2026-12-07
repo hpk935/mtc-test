@@ -11,6 +11,7 @@ import {
 import { DataTablePagination } from '@/components/data/data-table-pagination';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import type { CustomerPaymentItem } from '@/features/invoices/queries';
+import { PAYMENT_METHOD_LABEL } from '@/features/invoices/constants';
 
 const PAGE_SIZE = 10;
 
@@ -45,6 +46,7 @@ export function PaymentHistory({
               <TableHead>Date</TableHead>
               <TableHead>Invoice #</TableHead>
               <TableHead className="text-right">Amount</TableHead>
+              <TableHead>Method</TableHead>
               <TableHead>Reference</TableHead>
             </TableRow>
           </TableHeader>
@@ -61,6 +63,14 @@ export function PaymentHistory({
                 </TableCell>
                 <TableCell className="text-right">
                   {formatCurrency(Number(payment.amount))}
+                </TableCell>
+                <TableCell>
+                  {/* None on payments from before methods were recorded. */}
+                  {payment.paymentMethod ? (
+                    PAYMENT_METHOD_LABEL[payment.paymentMethod]
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {payment.paymentRef || '—'}
