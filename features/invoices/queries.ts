@@ -1,4 +1,16 @@
-import { ilike, or, and, count, desc, eq, asc, ne, isNull } from 'drizzle-orm';
+import {
+    ilike,
+    or,
+    and,
+    count,
+    desc,
+    eq,
+    asc,
+    gt,
+    inArray,
+    ne,
+    isNull,
+} from 'drizzle-orm';
 import db from '@/lib/db';
 import { invoices, invoiceItems, payments } from './schema';
 import { creditAppliedSql } from './credit';
@@ -121,6 +133,32 @@ export async function getInvoicesByCustomer(
 export type CustomerInvoiceItem = Awaited<
     ReturnType<typeof getInvoicesByCustomer>
 >['invoices'][number];
+
+/**
+ * Every invoice a customer still owes on, oldest first: the order a payment
+ * spread across them is applied in.
+ */
+export async function getOpenInvoicesByCustomer(customerNumber: string) {
+    return db
+        .select({
+            invoiceNumber: invoices.invoiceNumber,
+            invoiceDate: invoices.invoiceDate,
+            balanceDue: invoices.balanceDue,
+        })
+        .from(invoices)
+        .where(
+            and(
+                eq(invoices.customerNumber, customerNumber),
+                inArray(invoices.invoiceStatus, ['open', 'partially_paid']),
+                gt(invoices.balanceDue, '0'),
+            ),
+        )
+        .orderBy(asc(invoices.invoiceDate), asc(invoices.invoiceNumber));
+}
+
+export type OpenInvoiceItem = Awaited<
+    ReturnType<typeof getOpenInvoicesByCustomer>
+>[number];
 
 export async function findInvoiceByNumber(invoiceNumber: string) {
     const [invoice] = await db

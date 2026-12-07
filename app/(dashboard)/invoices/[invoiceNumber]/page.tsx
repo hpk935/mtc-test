@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   findInvoiceByNumber,
   getInvoiceItems,
+  getOpenInvoicesByCustomer,
   getPaymentsByInvoice,
 } from '@/features/invoices/queries';
 import { getCustomerAvailableCredit } from '@/features/invoices/credit';
@@ -39,9 +40,13 @@ export default async function InvoiceDetailPage({
   const owed =
     invoice.invoiceStatus === 'open' ||
     invoice.invoiceStatus === 'partially_paid';
-  const availableCredit = owed
-    ? await getCustomerAvailableCredit(invoice.customerNumber)
-    : 0;
+  // And the customer's open invoices, for one payment covering several.
+  const [availableCredit, customerOpenInvoices] = owed
+    ? await Promise.all([
+        getCustomerAvailableCredit(invoice.customerNumber),
+        getOpenInvoicesByCustomer(invoice.customerNumber),
+      ])
+    : [0, []];
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -80,6 +85,7 @@ export default async function InvoiceDetailPage({
         totalCount={totalCount}
         payments={paymentHistory}
         availableCredit={availableCredit}
+        customerOpenInvoices={customerOpenInvoices}
       />
     </div>
   );

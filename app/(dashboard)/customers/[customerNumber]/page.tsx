@@ -9,11 +9,13 @@ import {
 } from '@/features/customers/queries';
 import {
   getInvoicesByCustomer,
+  getOpenInvoicesByCustomer,
   getPaymentsByCustomer,
 } from '@/features/invoices/queries';
 import { getCustomerAvailableCredit } from '@/features/invoices/credit';
 import { formatCurrency } from '@/lib/utils';
 import { CustomerForm } from '@/features/customers/components/customer-form';
+import { ReceivePaymentDialog } from '@/features/invoices/components/receive-payment-dialog';
 import {
   getTermOptions,
   getTerritoryOptions,
@@ -44,6 +46,7 @@ export default async function CustomerDetailPage({
     invoicesResult,
     paymentsResult,
     credit,
+    openInvoices,
   ] = await Promise.all([
     findCustomerByNumber(customerNumber),
     getSalespersons(),
@@ -52,6 +55,8 @@ export default async function CustomerDetailPage({
     getPaymentsByCustomer(customerNumber, { page: paymentsCurrentPage }),
     // Overpayment credit not yet applied to another invoice.
     getCustomerAvailableCredit(customerNumber),
+    // For one payment (say, a check) covering several invoices.
+    getOpenInvoicesByCustomer(customerNumber),
   ]);
 
   if (!customer) {
@@ -100,24 +105,33 @@ export default async function CustomerDetailPage({
           Back to Customers
         </Link>
       </Button>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {customer.customerName}
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Customer {customerNumber}
-        </p>
-        <p className="mt-1 text-sm">
-          <span className="text-muted-foreground">Credit available:</span>{' '}
-          <span
-            className={
-              credit > 0
-                ? 'font-semibold text-green-700 dark:text-green-400'
-                : 'text-muted-foreground'
-            }>
-            {formatCurrency(credit)}
-          </span>
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {customer.customerName}
+          </h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Customer {customerNumber}
+          </p>
+          <p className="mt-1 text-sm">
+            <span className="text-muted-foreground">Credit available:</span>{' '}
+            <span
+              className={
+                credit > 0
+                  ? 'font-semibold text-green-700 dark:text-green-400'
+                  : 'text-muted-foreground'
+              }>
+              {formatCurrency(credit)}
+            </span>
+          </p>
+        </div>
+        {session.role === 'admin' && (
+          <ReceivePaymentDialog
+            customerNumber={customerNumber}
+            customerName={customer.customerName}
+            openInvoices={openInvoices}
+          />
+        )}
       </div>
       <div className="grid gap-6 xl:grid-cols-5">
         <div className="xl:col-span-3">

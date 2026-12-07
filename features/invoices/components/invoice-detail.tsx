@@ -14,9 +14,11 @@ import { DataTablePagination } from '@/components/data/data-table-pagination';
 import { InvoiceStatusAction } from './invoice-status-action';
 import { ApplyPaymentDialog } from './apply-payment-dialog';
 import { ApplyCreditDialog } from './apply-credit-dialog';
+import { ReceivePaymentDialog } from './receive-payment-dialog';
 import type {
   InvoiceDetail,
   InvoiceItemDetail,
+  OpenInvoiceItem,
   PaymentRecord,
 } from '@/features/invoices/queries';
 import type { InvoiceStatus } from '@/features/invoices/constants';
@@ -76,6 +78,8 @@ interface InvoiceDetailViewProps {
   payments: PaymentRecord[];
   /** The customer's credit from overpaid invoices. */
   availableCredit: number;
+  /** Every invoice the customer still owes on (this one included), oldest first. */
+  customerOpenInvoices: OpenInvoiceItem[];
 }
 
 const ITEMS_PAGE_SIZE = 20;
@@ -89,6 +93,7 @@ export function InvoiceDetailView({
   totalCount,
   payments,
   availableCredit,
+  customerOpenInvoices,
 }: InvoiceDetailViewProps) {
   const salesperson =
     invoice.salespersonFirstName && invoice.salespersonLastName
@@ -253,6 +258,16 @@ export function InvoiceDetailView({
                   balanceDue={invoice.balanceDue}
                   availableCredit={availableCredit}
                 />
+                {/* One payment covering this and the customer's other open
+                    invoices. With only this one owed, Apply Payment does it. */}
+                {customerOpenInvoices.length > 1 && (
+                  <ReceivePaymentDialog
+                    customerNumber={invoice.customerNumber}
+                    customerName={invoice.customerName}
+                    openInvoices={customerOpenInvoices}
+                    triggerLabel="Pay Several Invoices"
+                  />
+                )}
               </div>
             )}
             {payments.length > 0 && (
