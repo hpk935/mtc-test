@@ -127,6 +127,13 @@
       "when": 1796431838130,
       "tag": "0017_credit_on_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796673495005,
+      "tag": "0018_payment_method",
+      "breakpoints": true
     }
   ]
 }

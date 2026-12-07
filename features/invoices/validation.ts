@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { INVOICE_STATUSES } from './constants';
+import { INVOICE_STATUSES, PAYMENT_METHODS } from './constants';
 
 export const updateInvoiceStatusSchema = z.object({
     invoiceNumber: z.string().min(1, 'Invoice number is required.'),
@@ -26,6 +26,9 @@ export const applyPaymentSchema = z.object({
         .string()
         .min(1, 'Payment date is required.')
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format.'),
+    paymentMethod: z.enum(PAYMENT_METHODS, {
+        message: 'Payment method is required.',
+    }),
     paymentRef: z.string().optional(),
 });
 

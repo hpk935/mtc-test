@@ -12,7 +12,7 @@ import {
 } from './credit';
 import { orders } from '@/features/orders/schema';
 import { products } from '@/features/products/schema';
-import type { InvoiceStatus } from './constants';
+import type { InvoiceStatus, PaymentMethod } from './constants';
 import type { ActionResult } from '@/types';
 
 const VALID_TRANSITIONS: Record<InvoiceStatus, InvoiceStatus[]> = {
@@ -170,6 +170,7 @@ export async function applyPaymentRecord(
     invoiceNumber: string,
     paymentAmount: number,
     paymentDate: string,
+    paymentMethod: PaymentMethod,
     paymentRef?: string,
 ): Promise<ActionResult> {
     // The invoice is locked first: the totals written below are worked out
@@ -206,6 +207,7 @@ export async function applyPaymentRecord(
             invoiceNumber,
             amount: paymentAmount.toFixed(2),
             paymentDate,
+            paymentMethod,
             paymentRef: paymentRef || null,
         });
 

@@ -50,6 +50,7 @@ export async function applyPayment(
     invoiceNumber: string,
     paymentAmount: string,
     paymentDate: string,
+    paymentMethod: string,
     paymentRef?: string,
 ): Promise<ActionResult> {
     await requireAdmin();
@@ -58,6 +59,7 @@ export async function applyPayment(
         invoiceNumber,
         paymentAmount,
         paymentDate,
+        paymentMethod,
         paymentRef,
     });
 
@@ -73,6 +75,7 @@ export async function applyPayment(
         parsed.data.invoiceNumber,
         parseFloat(parsed.data.paymentAmount),
         parsed.data.paymentDate,
+        parsed.data.paymentMethod,
         parsed.data.paymentRef,
     );
 

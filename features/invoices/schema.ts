@@ -15,9 +15,10 @@ import { customers, shipToAddresses } from '@/features/customers/schema';
 import { orders, orderItems } from '@/features/orders/schema';
 import { products } from '@/features/products/schema';
 import { terms, territories } from '@/features/reference-codes/schema';
-import { INVOICE_STATUSES } from './constants';
+import { INVOICE_STATUSES, PAYMENT_METHODS } from './constants';
 
 export const invoiceStatusEnum = pgEnum('invoice_status', INVOICE_STATUSES);
+export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 
 export const invoices = pgTable('invoices', {
     invoiceNumber: varchar('invoice_number', { length: 20 }).primaryKey(),
@@ -115,6 +116,9 @@ export const payments = pgTable('payments', {
     amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
     paymentDate: date('payment_date').notNull(),
     paymentRef: varchar('payment_ref', { length: 50 }),
+    // How the customer paid. Null on rows from before it was recorded, and
+    // on the rows that move credit between invoices (no money changes hands).
+    paymentMethod: paymentMethodEnum('payment_method'),
     // Credit moving between invoices is a pair of rows. On the overpaid
     // invoice, a negative row naming the invoice the credit went to...
     appliedToInvoiceNumber: varchar('applied_to_invoice_number', {

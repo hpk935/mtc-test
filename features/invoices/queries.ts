@@ -236,6 +236,7 @@ export async function getPaymentsByInvoice(invoiceNumber: string) {
             id: payments.id,
             amount: payments.amount,
             paymentDate: payments.paymentDate,
+            paymentMethod: payments.paymentMethod,
             paymentRef: payments.paymentRef,
             createdAt: payments.createdAt,
         })
