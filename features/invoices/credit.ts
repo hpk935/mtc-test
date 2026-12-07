@@ -6,7 +6,7 @@ import db from '@/lib/db';
 import { roundCents } from '@/lib/utils';
 import { invoices, payments } from './schema';
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A customer's invoices that hold credit: overpaid and not voided. */
 function creditInvoicesOf(customerNumber: string) {

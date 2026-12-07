@@ -6,11 +6,14 @@ import {
     updateInvoiceStatusSchema,
     applyPaymentSchema,
     applyCreditSchema,
+    receivePaymentSchema,
+    type ReceivePaymentInput,
 } from './validation';
 import {
     updateInvoiceStatusRecord,
     applyPaymentRecord,
     applyCreditRecord,
+    receivePaymentRecord,
 } from './service';
 import type { ActionResult } from '@/types';
 
@@ -82,6 +85,41 @@ export async function applyPayment(
     if (result.success) {
         revalidatePath(`/invoices/${invoiceNumber}`);
         revalidatePath('/invoices');
+    }
+
+    return result;
+}
+
+/** One payment (say, a check) spread across several of a customer's invoices. */
+export async function receivePayment(
+    input: ReceivePaymentInput,
+): Promise<ActionResult> {
+    await requireAdmin();
+
+    const parsed = receivePaymentSchema.safeParse(input);
+    if (!parsed.success) {
+        const firstError = parsed.error.issues[0]?.message;
+        return {
+            success: false,
+            error: firstError ?? 'Invalid payment data.',
+        };
+    }
+
+    const { paymentAmount, lines, ...receipt } = parsed.data;
+    const result = await receivePaymentRecord({
+        ...receipt,
+        paymentAmount: parseFloat(paymentAmount),
+        lines: lines.map((l) => ({
+            invoiceNumber: l.invoiceNumber,
+            amount: parseFloat(l.amount || '0'),
+        })),
+    });
+
+    if (result.success) {
+        // Every invoice paid, and the customer's page with its payment
+        // history and credit.
+        revalidatePath('/invoices', 'layout');
+        revalidatePath('/customers', 'layout');
     }
 
     return result;

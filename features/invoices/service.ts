@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import db from '@/lib/db';
 import { todayIso } from '@/lib/dates';
 import { formatCurrency, roundCents } from '@/lib/utils';
@@ -9,7 +9,9 @@ import {
     drawCustomerCredit,
     getCustomerAvailableCredit,
     restoreCustomerCredit,
+    type Tx,
 } from './credit';
+import { checkPaymentSplit } from './receive-payment';
 import { orders } from '@/features/orders/schema';
 import { products } from '@/features/products/schema';
 import type { InvoiceStatus, PaymentMethod } from './constants';
@@ -200,44 +202,178 @@ export async function applyPaymentRecord(
             };
         }
 
-        const total = parseFloat(invoice.totalAmount);
-
-        // 1. Insert payment record
-        await tx.insert(payments).values({
-            invoiceNumber,
-            amount: paymentAmount.toFixed(2),
+        await recordPayment(tx, invoice, {
+            amount: paymentAmount,
             paymentDate,
             paymentMethod,
-            paymentRef: paymentRef || null,
+            paymentRef,
         });
-
-        // 2. Recalculate invoice totals from all payments
-        const [{ totalPaid }] = await tx
-            .select({
-                totalPaid: sql<string>`coalesce(sum(${payments.amount}), 0)`,
-            })
-            .from(payments)
-            .where(eq(payments.invoiceNumber, invoiceNumber));
-
-        // An overpayment is kept: the balance goes negative and that
-        // negative balance is the customer's credit.
-        const newAmountPaid = parseFloat(totalPaid);
-        const newBalanceDue = roundCents(total - newAmountPaid);
-        const fullyPaid = newBalanceDue <= 0;
-
-        await tx
-            .update(invoices)
-            .set({
-                amountPaid: newAmountPaid.toFixed(2),
-                balanceDue: newBalanceDue.toFixed(2),
-                invoiceStatus: fullyPaid ? 'paid' : 'partially_paid',
-                paidDate: fullyPaid ? paymentDate : null,
-                updatedAt: new Date(),
-            })
-            .where(eq(invoices.invoiceNumber, invoiceNumber));
 
         return { success: true, data: undefined };
     });
+}
+
+/**
+ * Saves one payment on an invoice (already locked and checked by the
+ * caller), then works out its amount paid, balance due and status again from
+ * all of its payments.
+ */
+async function recordPayment(
+    tx: Tx,
+    invoice: { invoiceNumber: string; totalAmount: string },
+    payment: {
+        amount: number;
+        paymentDate: string;
+        paymentMethod: PaymentMethod;
+        paymentRef?: string;
+    },
+) {
+    const { invoiceNumber } = invoice;
+
+    await tx.insert(payments).values({
+        invoiceNumber,
+        amount: payment.amount.toFixed(2),
+        paymentDate: payment.paymentDate,
+        paymentMethod: payment.paymentMethod,
+        paymentRef: payment.paymentRef || null,
+    });
+
+    const [{ totalPaid }] = await tx
+        .select({
+            totalPaid: sql<string>`coalesce(sum(${payments.amount}), 0)`,
+        })
+        .from(payments)
+        .where(eq(payments.invoiceNumber, invoiceNumber));
+
+    // An overpayment is kept: the balance goes negative and that
+    // negative balance is the customer's credit.
+    const newAmountPaid = parseFloat(totalPaid);
+    const newBalanceDue = roundCents(
+        parseFloat(invoice.totalAmount) - newAmountPaid,
+    );
+    const fullyPaid = newBalanceDue <= 0;
+
+    await tx
+        .update(invoices)
+        .set({
+            amountPaid: newAmountPaid.toFixed(2),
+            balanceDue: newBalanceDue.toFixed(2),
+            invoiceStatus: fullyPaid ? 'paid' : 'partially_paid',
+            paidDate: fullyPaid ? payment.paymentDate : null,
+            updatedAt: new Date(),
+        })
+        .where(eq(invoices.invoiceNumber, invoiceNumber));
+}
+
+/** A reason a payment can't be saved, safe to show the user. */
+class PaymentError extends Error {}
+
+/**
+ * One payment from a customer (say, a check) spread across several of
+ * their invoices: one payment row per invoice, all with the same date,
+ * method and reference. Saves every row or none.
+ */
+export async function receivePaymentRecord(receipt: {
+    customerNumber: string;
+    paymentAmount: number;
+    paymentDate: string;
+    paymentMethod: PaymentMethod;
+    paymentRef?: string;
+    lines: { invoiceNumber: string; amount: number }[];
+}): Promise<ActionResult> {
+    const amountFor = new Map(
+        receipt.lines
+            .map((l) => [l.invoiceNumber, roundCents(l.amount)] as const)
+            .filter(([, amount]) => amount > 0),
+    );
+    if (amountFor.size === 0) {
+        return {
+            success: false,
+            error: 'Enter an amount for at least one invoice.',
+        };
+    }
+
+    try {
+        await db.transaction(async (tx) => {
+            // Locked in invoice-number order, so two payments taking some
+            // of the same invoices wait for each other instead of
+            // deadlocking.
+            const locked = await tx
+                .select({
+                    invoiceNumber: invoices.invoiceNumber,
+                    customerNumber: invoices.customerNumber,
+                    invoiceDate: invoices.invoiceDate,
+                    invoiceStatus: invoices.invoiceStatus,
+                    totalAmount: invoices.totalAmount,
+                    balanceDue: invoices.balanceDue,
+                })
+                .from(invoices)
+                .where(inArray(invoices.invoiceNumber, [...amountFor.keys()]))
+                .orderBy(asc(invoices.invoiceNumber))
+                .for('update');
+
+            // Every check comes before the first row is saved.
+            for (const invoiceNumber of amountFor.keys()) {
+                const invoice = locked.find(
+                    (i) => i.invoiceNumber === invoiceNumber,
+                );
+                if (
+                    !invoice ||
+                    invoice.customerNumber !== receipt.customerNumber
+                ) {
+                    throw new PaymentError(
+                        `Invoice ${invoiceNumber} is not one of this customer's invoices.`,
+                    );
+                }
+                if (
+                    invoice.invoiceStatus !== 'open' &&
+                    invoice.invoiceStatus !== 'partially_paid'
+                ) {
+                    throw new PaymentError(
+                        `Cannot apply payment to invoice ${invoiceNumber}: it is ${invoice.invoiceStatus}.`,
+                    );
+                }
+            }
+            // The split is checked against the balances as they are now:
+            // another payment or credit may have brought one down since the
+            // amounts were chosen.
+            const split = checkPaymentSplit(
+                receipt.paymentAmount,
+                locked,
+                locked.map((inv) => amountFor.get(inv.invoiceNumber)!),
+            );
+            if (split.errors.length > 0) {
+                throw new PaymentError(split.errors[0]);
+            }
+
+            // What's left over stays with the newest invoice paid, as an
+            // overpayment: customer credit.
+            if (split.creditInvoice) {
+                amountFor.set(
+                    split.creditInvoice,
+                    roundCents(
+                        amountFor.get(split.creditInvoice)! + split.unapplied,
+                    ),
+                );
+            }
+
+            for (const invoice of locked) {
+                await recordPayment(tx, invoice, {
+                    amount: amountFor.get(invoice.invoiceNumber)!,
+                    paymentDate: receipt.paymentDate,
+                    paymentMethod: receipt.paymentMethod,
+                    paymentRef: receipt.paymentRef,
+                });
+            }
+        });
+    } catch (err) {
+        if (err instanceof PaymentError) {
+            return { success: false, error: err.message };
+        }
+        throw err;
+    }
+
+    return { success: true, data: undefined };
 }
 
 /**
