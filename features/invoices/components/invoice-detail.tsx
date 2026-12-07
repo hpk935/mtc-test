@@ -20,6 +20,7 @@ import type {
   PaymentRecord,
 } from '@/features/invoices/queries';
 import type { InvoiceStatus } from '@/features/invoices/constants';
+import { PAYMENT_METHOD_LABEL } from '@/features/invoices/constants';
 
 const STATUS_VARIANT: Record<
   string,
@@ -285,6 +286,7 @@ export function InvoiceDetailView({
                         <TableRow>
                           <TableHead>Date</TableHead>
                           <TableHead className="text-right">Amount</TableHead>
+                          <TableHead>Method</TableHead>
                           <TableHead>Reference</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -298,6 +300,15 @@ export function InvoiceDetailView({
                               {Number(p.amount) < 0
                                 ? `−${formatCurrency(String(-Number(p.amount)))}`
                                 : formatCurrency(p.amount)}
+                            </TableCell>
+                            <TableCell>
+                              {/* None on older payments and on credit moved
+                                  between invoices. */}
+                              {p.paymentMethod ? (
+                                PAYMENT_METHOD_LABEL[p.paymentMethod]
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
                             </TableCell>
                             <TableCell className="text-muted-foreground">
                               {p.paymentRef || '—'}
