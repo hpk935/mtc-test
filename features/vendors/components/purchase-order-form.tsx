@@ -13,8 +13,9 @@ import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
 import { createPurchaseOrder, updatePurchaseOrderDraft } from '../actions';
+import type { LastUnitCost } from '../queries';
 import type { ActionResult } from '@/types';
 import { navigationProgress } from '@/lib/navigation-progress';
 import { LineItemsScrollArea } from '@/components/line-items-scroll-area';
@@ -67,6 +68,13 @@ const LINE_GRID =
 type Line = PurchaseOrderLine;
 
 type PickedLine = Line & { productId: number };
+
+// Last unit cost per product from one vendor. null = never ordered from the
+// vendor; a missing key = not looked up yet.
+interface LastCosts {
+  vendorId: string | null;
+  byProduct: Record<number, LastUnitCost | null>;
+}
 
 type PurchaseOrderFormProps = {
   vendors: VendorOption[];
@@ -198,6 +206,64 @@ function PurchaseOrderFormFields({
       description: p.description,
       unitCost: '',
     });
+  }
+
+  // --- Last unit cost (reference for costing each line) ---
+  const selectedVendorId = vendorId || null;
+  const selectedProductsKey = [
+    ...new Set(
+      lines.map((l) => l.productId).filter((id): id is number => id !== null),
+    ),
+  ]
+    .sort((a, b) => a - b)
+    .join(',');
+  const [lastCosts, setLastCosts] = useState<LastCosts>({
+    vendorId: null,
+    byProduct: {},
+  });
+
+  useEffect(() => {
+    if (!selectedVendorId || !selectedProductsKey) return;
+    const known =
+      lastCosts.vendorId === selectedVendorId ? lastCosts.byProduct : {};
+    const missing = selectedProductsKey
+      .split(',')
+      .map(Number)
+      .filter((productId) => !(productId in known));
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    const params = new URLSearchParams();
+    for (const productId of missing)
+      params.append('products', String(productId));
+    fetch(
+      `/api/vendors/${encodeURIComponent(selectedVendorId)}/last-costs?${params}`,
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json?.data) return;
+        const found = new Map(
+          (json.data as LastUnitCost[]).map((r) => [r.productId, r]),
+        );
+        setLastCosts((prev) => {
+          const byProduct =
+            prev.vendorId === selectedVendorId ? { ...prev.byProduct } : {};
+          for (const productId of missing) {
+            byProduct[productId] = found.get(productId) ?? null;
+          }
+          return { vendorId: selectedVendorId, byProduct };
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedVendorId, selectedProductsKey, lastCosts]);
+
+  function lastCostFor(productId: number | null) {
+    if (productId === null || lastCosts.vendorId !== selectedVendorId) {
+      return undefined;
+    }
+    return lastCosts.byProduct[productId];
   }
 
   const subtotal = lines.reduce(
@@ -476,6 +542,8 @@ function PurchaseOrderFormFields({
                     </Button>
                   )}
                 </div>
+
+                <LastCostNote lastCost={lastCostFor(l.productId)} />
               </div>
             ))}
           </div>
@@ -558,6 +626,31 @@ function PurchaseOrderFormFields({
         </Button>
       </FormActionBar>
     </form>
+  );
+}
+
+// What this vendor charged for the product last time, as a costing
+// reference. Nothing until it's been looked up.
+function LastCostNote({
+  lastCost,
+}: {
+  lastCost: LastUnitCost | null | undefined;
+}) {
+  if (lastCost === undefined) return null;
+  return (
+    <p className="text-muted-foreground col-span-full -mt-2 text-xs">
+      {lastCost ? (
+        <>
+          Last cost{' '}
+          <span className="text-foreground font-medium">
+            {formatCurrency(Number(lastCost.unitCost))}
+          </span>{' '}
+          on {formatDate(lastCost.orderDate)} · PO #{lastCost.poNumber}
+        </>
+      ) : (
+        'No previous PO from this vendor'
+      )}
+    </p>
   );
 }
 

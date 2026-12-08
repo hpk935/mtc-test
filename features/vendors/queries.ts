@@ -310,6 +310,48 @@ export async function getOpenPurchaseOrdersForProduct(productId: number) {
         .orderBy(asc(purchaseOrders.expectedDate));
 }
 
+// --- Last unit cost ---
+
+/**
+ * For each product, the unit cost on the most recent purchase order placed
+ * with this vendor for it.
+ */
+export async function getLastUnitCosts(vendorId: number, productIds: number[]) {
+    return db
+        .selectDistinctOn([purchaseOrderItems.productId], {
+            productId: purchaseOrderItems.productId,
+            poNumber: purchaseOrders.poNumber,
+            orderDate: purchaseOrders.orderDate,
+            unitCost: purchaseOrderItems.unitCost,
+        })
+        .from(purchaseOrderItems)
+        .innerJoin(
+            purchaseOrders,
+            eq(purchaseOrderItems.purchaseOrderId, purchaseOrders.id),
+        )
+        .where(
+            and(
+                eq(purchaseOrders.vendorId, vendorId),
+                inArray(purchaseOrderItems.productId, productIds),
+                // Only placed orders: a draft's cost isn't agreed yet (and
+                // the draft being edited would report its own), and a
+                // cancelled order was never bought.
+                inArray(purchaseOrders.status, [
+                    'ordered',
+                    'partially_received',
+                    'received',
+                ]),
+            ),
+        )
+        .orderBy(
+            purchaseOrderItems.productId,
+            desc(purchaseOrders.orderDate),
+            desc(purchaseOrders.id),
+        );
+}
+
+export type LastUnitCost = Awaited<ReturnType<typeof getLastUnitCosts>>[number];
+
 // --- Print ---
 
 /**
