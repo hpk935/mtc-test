@@ -78,13 +78,24 @@ export async function findReferenceCode(kind: ReferenceCodeKind, code: string) {
     return referenceCodeStores[kind].find(code);
 }
 
+/**
+ * A kind's codes in code order: active, inactive or both (isActive undefined),
+ * and with a search, only those whose code or description contains it.
+ */
 export async function listReferenceCodes(
     kind: ReferenceCodeKind,
-    isActive?: boolean,
+    { isActive, search }: { isActive?: boolean; search?: string } = {},
 ) {
+    const searchText = search?.trim().toLowerCase();
     const rows = await referenceCodeStores[kind].all();
     return rows
         .filter((row) => isActive === undefined || row.isActive === isActive)
+        .filter(
+            (row) =>
+                !searchText ||
+                row.code.toLowerCase().includes(searchText) ||
+                row.description.toLowerCase().includes(searchText),
+        )
         .sort((a, b) => byCode(a.code, b.code));
 }
 

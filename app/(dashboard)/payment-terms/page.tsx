@@ -3,7 +3,7 @@ import { ReferenceCodeListPage } from '@/features/reference-codes/components/ref
 export default function PaymentTermsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; search?: string }>;
 }) {
   return <ReferenceCodeListPage kind="term" searchParams={searchParams} />;
 }

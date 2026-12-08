@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataTableFilter } from '@/components/data/data-table-filter';
+import { DataTableSearch } from '@/components/data/data-table-search';
 import { NotFoundState } from '@/components/layout/not-found-state';
 import { requireAdmin } from '@/lib/auth';
 import { REFERENCE_CODE_KIND, decodeCodeParam } from '../constants';
@@ -40,15 +42,15 @@ export async function ReferenceCodeListPage({
   searchParams,
 }: {
   kind: ReferenceCodeKind;
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; search?: string }>;
 }) {
   await requireAdmin();
   const config = REFERENCE_CODE_KIND[kind];
-  const { status = 'active' } = await searchParams;
+  const { status = 'active', search } = await searchParams;
 
   const isActive =
     status === 'active' ? true : status === 'inactive' ? false : undefined;
-  const codes = await listReferenceCodes(kind, isActive);
+  const codes = await listReferenceCodes(kind, { isActive, search });
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -64,14 +66,17 @@ export async function ReferenceCodeListPage({
           </Link>
         </Button>
       </div>
-      <div className="flex items-center gap-3">
-        <DataTableFilter
-          options={statusOptions}
-          paramName="status"
-          defaultValue="active"
-          allLabel="All"
-        />
-      </div>
+      <Suspense fallback={null}>
+        <div className="flex items-center gap-3">
+          <DataTableSearch placeholder="Code or description..." />
+          <DataTableFilter
+            options={statusOptions}
+            paramName="status"
+            defaultValue="active"
+            allLabel="All"
+          />
+        </div>
+      </Suspense>
       <div className="rounded-lg border">
         <ReferenceCodeTable kind={kind} codes={codes} />
       </div>
