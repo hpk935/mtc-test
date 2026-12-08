@@ -140,9 +140,12 @@ export function ProductTable({
                 />
               </TableHead>
             )}
+            <TableHead>
+              <span className="sm:hidden">Type</span>
+              <span className="hidden sm:inline">Product Type</span>
+            </TableHead>
             <TableHead>Item Number</TableHead>
             <TableHead>Description</TableHead>
-            <TableHead>Type</TableHead>
             <TableHead className="text-right">Case Price</TableHead>
             <TableHead className="text-right">In Stock</TableHead>
             <TableHead className="text-right">Available</TableHead>
@@ -166,6 +169,7 @@ export function ProductTable({
                   />
                 </TableCell>
               )}
+              <TableCell>{product.productType}</TableCell>
               <TableCell className="font-medium">
                 <Link href={`/products/${product.productId}`}>
                   {product.itemNumber}
@@ -174,7 +178,6 @@ export function ProductTable({
               <TableCell className="max-w-75 truncate">
                 {product.description}
               </TableCell>
-              <TableCell>{product.productType}</TableCell>
               <TableCell className="text-right">
                 {formatCurrency(product.casePrice)}
               </TableCell>
