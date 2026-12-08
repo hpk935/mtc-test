@@ -47,7 +47,6 @@ export function PaymentHistory({
               <TableHead>Invoice #</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Method</TableHead>
-              <TableHead>Reference</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -71,9 +70,6 @@ export function PaymentHistory({
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {payment.paymentRef || '—'}
                 </TableCell>
               </ClickableRow>
             ))}
