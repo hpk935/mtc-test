@@ -388,43 +388,9 @@ export async function updateOrderRecord(
     return { success: true as const, data: orderNumber };
 }
 
-// --- Delete ---
-
-export async function deleteOrderRecord(orderNumber: string) {
-    const existing = await findRawOrder(orderNumber);
-    if (!existing) {
-        return { success: false as const, error: 'Order not found.' };
-    }
-    if (existing.orderStatus !== 'open') {
-        return {
-            success: false as const,
-            error: 'Only open orders can be deleted.',
-        };
-    }
-
-    await db.transaction(async (tx) => {
-        // Release inventory commitments before deleting
-        const items = await getOrderItemQuantities(tx, orderNumber);
-        if (items.length > 0) {
-            await releaseInventory(
-                tx,
-                items.map((i) => ({
-                    itemNumber: i.itemNumber,
-                    qty: i.qtyOrdered,
-                })),
-            );
-        }
-
-        await tx
-            .delete(orderItems)
-            .where(eq(orderItems.orderNumber, orderNumber));
-        await tx.delete(orders).where(eq(orders.orderNumber, orderNumber));
-    });
-
-    return { success: true as const };
-}
-
 // --- Void ---
+// Orders are voided, never deleted, so every order number stays taken and is
+// never handed out again.
 
 export async function voidOrderRecord(orderNumber: string) {
     const existing = await findRawOrder(orderNumber);

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { Ban, FileText, Pencil, Trash2 } from 'lucide-react';
+import { Ban, FileText, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,7 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { deleteOrder, voidOrder, postToInvoice } from '../actions';
+import { voidOrder, postToInvoice } from '../actions';
 
 interface OrderActionsProps {
   orderNumber: string;
@@ -27,25 +27,13 @@ export function OrderActions({
   orderStatus,
   isAdmin,
 }: OrderActionsProps) {
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [postOpen, setPostOpen] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isVoiding, setIsVoiding] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
 
   if (orderStatus !== 'open' || !isAdmin) {
     return null;
-  }
-
-  async function handleDelete() {
-    setIsDeleting(true);
-    const result = await deleteOrder(orderNumber);
-    if (!result.success) {
-      toast.error(result.error);
-      setIsDeleting(false);
-    }
-    // redirect happens in the action on success
   }
 
   async function handlePost() {
@@ -120,8 +108,7 @@ export function OrderActions({
             <DialogTitle>Void Order</DialogTitle>
             <DialogDescription>
               Are you sure you want to void order {orderNumber}? The order will
-              be kept for records but can no longer be edited, deleted, or
-              invoiced.
+              be kept for records but can no longer be edited or invoiced.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -136,39 +123,6 @@ export function OrderActions({
               onClick={handleVoid}
               disabled={isVoiding}>
               {isVoiding ? 'Voiding...' : 'Void Order'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogTrigger asChild>
-          <Button variant="destructive" size="sm">
-            <Trash2 className="mr-2 size-4" />
-            Delete
-          </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Order</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete order {orderNumber}? This will
-              permanently remove the order and all its line items. This action
-              cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteOpen(false)}
-              disabled={isDeleting}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={isDeleting}>
-              {isDeleting ? 'Deleting...' : 'Delete Order'}
             </Button>
           </DialogFooter>
         </DialogContent>

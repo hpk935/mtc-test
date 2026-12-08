@@ -11,7 +11,6 @@ import {
 import {
     createOrderRecord,
     updateOrderRecord,
-    deleteOrderRecord,
     voidOrderRecord,
     postOrderToInvoice,
 } from './service';
@@ -93,18 +92,6 @@ export async function updateOrder(
     }
 
     redirect(`/orders/${result.data}`);
-}
-
-export async function deleteOrder(orderNumber: string): Promise<ActionResult> {
-    await requireAdmin();
-
-    const result = await deleteOrderRecord(orderNumber);
-
-    if (!result.success) {
-        return result;
-    }
-
-    redirect('/orders');
 }
 
 export async function voidOrder(orderNumber: string): Promise<ActionResult> {
