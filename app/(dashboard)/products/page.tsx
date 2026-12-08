@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { getProducts } from '@/features/products/queries';
+import { getProducts, getProductTypes } from '@/features/products/queries';
+import type { ProductFilter } from '@/features/products/product-filter';
 import { ProductsHeader } from '@/features/products/components/products-header';
 import { ProductTable } from '@/features/products/components/product-table';
 import { DataTableSearch } from '@/components/data/data-table-search';
@@ -17,7 +18,12 @@ const STATUS_OPTIONS = [
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; page?: string; status?: string }>;
+  searchParams: Promise<{
+    search?: string;
+    page?: string;
+    status?: string;
+    type?: string;
+  }>;
 }) {
   const session = await requirePermission('products:view');
   const params = await searchParams;
@@ -30,16 +36,30 @@ export default async function ProductsPage({
         ? undefined
         : false;
 
-  const { products, totalCount, totalPages } = await getProducts({
+  const productType =
+    params.type && params.type !== 'all' ? params.type : undefined;
+  const filter: ProductFilter = {
     search: search || undefined,
     discontinued,
-    page,
-    pageSize: PAGE_SIZE,
-  });
+    productType,
+  };
+
+  const [{ products, totalCount, totalPages }, productTypes] =
+    await Promise.all([
+      getProducts({ ...filter, page, pageSize: PAGE_SIZE }),
+      getProductTypes(),
+    ]);
+  const isAdmin = session.role === 'admin';
+  // Keep the chosen type in the dropdown even once no product has it (say,
+  // after all of them were moved to another type).
+  const typeOptions =
+    productType && !productTypes.includes(productType)
+      ? [...productTypes, productType].sort()
+      : productTypes;
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <ProductsHeader isAdmin={session.role === 'admin'} />
+      <ProductsHeader isAdmin={isAdmin} />
 
       <Suspense fallback={null}>
         <div className="flex items-center gap-3">
@@ -49,6 +69,11 @@ export default async function ProductsPage({
             paramName="status"
             defaultValue="active"
             allLabel="All Products"
+          />
+          <DataTableFilter
+            options={typeOptions.map((type) => ({ label: type, value: type }))}
+            paramName="type"
+            allLabel="All Types"
           />
         </div>
       </Suspense>
@@ -61,7 +86,15 @@ export default async function ProductsPage({
           pageSize={PAGE_SIZE}
           label="products"
         />
-        <ProductTable products={products} />
+        <ProductTable
+          // A new search, filter or page starts with nothing ticked.
+          key={JSON.stringify([filter, page])}
+          products={products}
+          totalCount={totalCount}
+          filter={filter}
+          canBulkEdit={isAdmin}
+          productTypes={productTypes}
+        />
       </div>
     </div>
   );

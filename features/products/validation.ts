@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { UNITS_SOLD_BY } from './constants';
+import { canSelectAllMatching, type ProductFilter } from './product-filter';
 
 // Optional numeric: empty/missing -> '0'. Accepts only valid non-negative numbers.
 const numericString = z
@@ -66,3 +67,53 @@ export const updateProductSchema = createProductSchema.omit({
 });
 
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+
+export const productFilterSchema = z
+    .object({
+        search: z.string().optional(),
+        discontinued: z.boolean().optional(),
+        productType: z.string().optional(),
+    })
+    .strict() satisfies z.ZodType<ProductFilter>;
+
+// Bulk edit from the products list: which products, and what to change.
+// Either the products ticked on the page, or every product the list's
+// filter matches ("select all matching").
+export const bulkUpdateTargetSchema = z.union([
+    z
+        .object({
+            productIds: z
+                .array(z.number().int().positive())
+                .min(1, 'Select at least one product.'),
+        })
+        .strict(),
+    z
+        .object({ filter: productFilterSchema })
+        .strict()
+        .refine(
+            ({ filter }) => canSelectAllMatching(filter),
+            'Search or pick a product type before selecting all matching products.',
+        ),
+]);
+
+export type BulkUpdateTarget = z.infer<typeof bulkUpdateTargetSchema>;
+
+export const bulkUpdateChangeSchema = z.union([
+    z.object({ isDiscontinued: z.boolean() }).strict(),
+    z
+        .object({
+            productType: z
+                .string()
+                .trim()
+                .min(1, 'Product type is required.')
+                .max(10, 'Product type must be 10 characters or fewer.'),
+        })
+        .strict(),
+]);
+
+export type BulkUpdateChange = z.infer<typeof bulkUpdateChangeSchema>;
+
+export const bulkUpdateSchema = z.object({
+    target: bulkUpdateTargetSchema,
+    change: bulkUpdateChangeSchema,
+});

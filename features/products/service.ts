@@ -1,12 +1,18 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import db from '@/lib/db';
 import { products } from './schema';
 import {
     findProductById,
     findProductByItemNumber,
     getMaxProductId,
+    productFilterWhere,
 } from './queries';
-import type { CreateProductInput, UpdateProductInput } from './validation';
+import type {
+    BulkUpdateChange,
+    BulkUpdateTarget,
+    CreateProductInput,
+    UpdateProductInput,
+} from './validation';
 
 function normalizeOptional(value: string | undefined): string | null {
     return value && value.trim() !== '' ? value : null;
@@ -105,4 +111,21 @@ export async function updateProductRecord(
         .where(eq(products.productId, productId));
 
     return { success: true as const, data: undefined };
+}
+
+/** Applies one change to many products. Returns how many were changed. */
+export async function bulkUpdateProductRecords(
+    target: BulkUpdateTarget,
+    change: BulkUpdateChange,
+): Promise<number> {
+    const updated = await db
+        .update(products)
+        .set({ ...change, updatedAt: new Date() })
+        .where(
+            'productIds' in target
+                ? inArray(products.productId, target.productIds)
+                : productFilterWhere(target.filter),
+        )
+        .returning({ productId: products.productId });
+    return updated.length;
 }

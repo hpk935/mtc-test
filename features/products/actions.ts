@@ -3,8 +3,14 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
-import { createProductSchema, updateProductSchema } from './validation';
 import {
+    bulkUpdateSchema,
+    createProductSchema,
+    updateProductSchema,
+} from './validation';
+import type { BulkUpdateChange, BulkUpdateTarget } from './validation';
+import {
+    bulkUpdateProductRecords,
     createProductRecord,
     generateProductId,
     updateProductRecord,
@@ -73,4 +79,34 @@ export async function updateProduct(
     revalidatePath('/products');
 
     return { success: true, data: undefined };
+}
+
+/**
+ * Applies one change (discontinue, reactivate, or a new product type) to many
+ * products at once from the products list.
+ */
+export async function bulkUpdateProducts(
+    target: BulkUpdateTarget,
+    change: BulkUpdateChange,
+): Promise<ActionResult<{ updated: number }>> {
+    await requireAdmin();
+
+    const parsed = bulkUpdateSchema.safeParse({ target, change });
+    if (!parsed.success) {
+        return {
+            success: false,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Please check the selection and try again.',
+        };
+    }
+
+    const updated = await bulkUpdateProductRecords(
+        parsed.data.target,
+        parsed.data.change,
+    );
+
+    revalidatePath('/products');
+
+    return { success: true, data: { updated } };
 }

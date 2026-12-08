@@ -1,39 +1,52 @@
-import { ilike, or, and, count, asc, eq, sql } from 'drizzle-orm';
+import { ilike, or, and, count, asc, eq, ne, sql } from 'drizzle-orm';
 import db from '@/lib/db';
 import { products } from './schema';
+import type { ProductFilter } from './product-filter';
 
 const PAGE_SIZE_DEFAULT = 20;
 
-export async function getProducts({
+/** Which products the products list shows for a filter. */
+export function productFilterWhere({
     search,
     discontinued,
-    page = 1,
-    pageSize = PAGE_SIZE_DEFAULT,
-}: {
-    search?: string;
-    discontinued?: boolean;
-    page?: number;
-    pageSize?: number;
-} = {}) {
-    const offset = (page - 1) * pageSize;
-
+    productType,
+}: ProductFilter) {
     const conditions = [];
 
     if (discontinued !== undefined) {
         conditions.push(eq(products.isDiscontinued, discontinued));
     }
 
+    if (productType) {
+        conditions.push(eq(products.productType, productType));
+    }
+
     if (search) {
+        // % and _ are searched for as typed, not as wildcards: "100%" finds
+        // 100%, and "%" alone can't match the whole catalog.
+        const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
         conditions.push(
             or(
-                ilike(products.itemNumber, `%${search}%`),
-                ilike(products.description, `%${search}%`),
-                ilike(products.upcNumber, `%${search}%`),
+                ilike(products.itemNumber, pattern),
+                ilike(products.description, pattern),
+                ilike(products.upcNumber, pattern),
             )!,
         );
     }
 
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+export async function getProducts({
+    page = 1,
+    pageSize = PAGE_SIZE_DEFAULT,
+    ...filter
+}: ProductFilter & {
+    page?: number;
+    pageSize?: number;
+} = {}) {
+    const offset = (page - 1) * pageSize;
+    const whereClause = productFilterWhere(filter);
 
     const [data, [{ total }]] = await Promise.all([
         db
@@ -65,6 +78,16 @@ export async function getProducts({
         pageSize,
         totalPages: Math.ceil(total / pageSize),
     };
+}
+
+/** Every product type in use, for filtering the products list by type. */
+export async function getProductTypes(): Promise<string[]> {
+    const rows = await db
+        .selectDistinct({ productType: products.productType })
+        .from(products)
+        .where(ne(products.productType, ''))
+        .orderBy(asc(products.productType));
+    return rows.map((r) => r.productType);
 }
 
 export type ProductListItem = Awaited<
