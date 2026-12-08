@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { todayIso } from '@/lib/dates';
 import { formatCurrency, formatDate, roundCents } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/money-input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import {
@@ -84,9 +85,10 @@ export function ReceivePaymentForm({
 }: ReceivePaymentProps & { onDone: () => void; onCancel: () => void }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [total, setTotal] = useState('');
-  // What goes on each invoice, by invoice number, as typed.
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  // null while blank.
+  const [total, setTotal] = useState<number | null>(null);
+  // What goes on each invoice, by invoice number; null or missing is blank.
+  const [amounts, setAmounts] = useState<Record<string, number | null>>({});
   const [date, setDate] = useState(() => todayIso());
   // Nothing preselected: a guessed default would be saved unnoticed.
   const [method, setMethod] = useState('');
@@ -94,29 +96,29 @@ export function ReceivePaymentForm({
 
   // A new payment amount is spread again, oldest first; editing one
   // invoice's amount afterwards leaves the payment amount alone.
-  function changeTotal(value: string) {
+  function changeTotal(value: number | null) {
     setTotal(value);
     const split = allocateOldestFirst(
-      Number(value),
+      value ?? 0,
       openInvoices.map((inv) => Number(inv.balanceDue)),
     );
     setAmounts(
       Object.fromEntries(
         openInvoices.map((inv, i) => [
           inv.invoiceNumber,
-          split[i] > 0 ? split[i].toFixed(2) : '',
+          split[i] > 0 ? split[i] : null,
         ]),
       ),
     );
   }
 
-  function changeAmount(invoiceNumber: string, value: string) {
+  function changeAmount(invoiceNumber: string, value: number | null) {
     setAmounts((prev) => ({ ...prev, [invoiceNumber]: value }));
   }
 
-  const paymentAmount = roundCents(Number(total) || 0);
+  const paymentAmount = roundCents(total ?? 0);
   const lineAmounts = openInvoices.map((inv) =>
-    roundCents(Number(amounts[inv.invoiceNumber]) || 0),
+    roundCents(amounts[inv.invoiceNumber] ?? 0),
   );
   const { applied, unapplied, creditInvoice, errors } = checkPaymentSplit(
     paymentAmount,
@@ -137,7 +139,7 @@ export function ReceivePaymentForm({
     startTransition(async () => {
       const result = await receivePayment({
         customerNumber,
-        paymentAmount: total,
+        paymentAmount: paymentAmount.toFixed(2),
         paymentDate: date,
         paymentMethod: method,
         paymentRef: ref || undefined,
@@ -171,14 +173,12 @@ export function ReceivePaymentForm({
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="receive-amount">Payment Amount</Label>
-          <Input
+          <MoneyInput
             id="receive-amount"
-            type="number"
-            step="0.01"
-            min="0.01"
-            placeholder="0.00"
+            aria-label="Payment Amount"
+            placeholder="$0.00"
             value={total}
-            onChange={(e) => changeTotal(e.target.value)}
+            onValueChange={changeTotal}
             required
           />
         </div>
@@ -252,17 +252,13 @@ export function ReceivePaymentForm({
                   {formatCurrency(Number(inv.balanceDue))}
                 </TableCell>
                 <TableCell className="text-right">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max={inv.balanceDue}
-                    placeholder="0.00"
+                  <MoneyInput
+                    placeholder="$0.00"
                     className="h-8 text-right"
                     aria-label={`Amount for invoice ${inv.invoiceNumber}`}
-                    value={amounts[inv.invoiceNumber] ?? ''}
-                    onChange={(e) =>
-                      changeAmount(inv.invoiceNumber, e.target.value)
+                    value={amounts[inv.invoiceNumber] ?? null}
+                    onValueChange={(value) =>
+                      changeAmount(inv.invoiceNumber, value)
                     }
                   />
                 </TableCell>
