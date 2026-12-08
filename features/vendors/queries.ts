@@ -218,6 +218,7 @@ export async function findPurchaseOrderById(id: number) {
             qtyReceived: purchaseOrderItems.qtyReceived,
             unitCost: purchaseOrderItems.unitCost,
             lineTotal: purchaseOrderItems.lineTotal,
+            isNew: purchaseOrderItems.isNew,
         })
         .from(purchaseOrderItems)
         .where(eq(purchaseOrderItems.purchaseOrderId, id))
@@ -387,6 +388,7 @@ export async function getPurchaseOrderPrintData(id: number) {
             description: purchaseOrderItems.description,
             qtyOrdered: purchaseOrderItems.qtyOrdered,
             unitSoldBy: products.unitSoldBy,
+            isNew: purchaseOrderItems.isNew,
             casePack: products.maxQty,
             cubicFeet: products.cubicFeet,
         })

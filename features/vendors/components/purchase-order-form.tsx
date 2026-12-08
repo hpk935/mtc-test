@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Check, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { todayIso } from '@/lib/dates';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/money-input';
@@ -61,9 +62,9 @@ function OptionalTag() {
   );
 }
 
-// Item # | Description | Qty | Unit Cost | Line Total | remove
+// Item # | New | Description | Qty | Unit Cost | Line Total | remove
 const LINE_GRID =
-  'grid grid-cols-[minmax(120px,1fr)_minmax(160px,2fr)_88px_104px_104px_36px] gap-3';
+  'grid grid-cols-[minmax(120px,1fr)_40px_minmax(160px,2fr)_88px_104px_104px_36px] gap-3';
 
 type Line = PurchaseOrderLine;
 
@@ -320,6 +321,7 @@ function PurchaseOrderFormFields({
         productId: l.productId,
         qtyOrdered: l.qtyOrdered,
         unitCost: l.unitCost || '0',
+        isNew: l.isNew,
       })),
     };
 
@@ -443,10 +445,11 @@ function PurchaseOrderFormFields({
         </div>
 
         <LineItemsScrollArea
-          contentClassName="min-w-170"
+          contentClassName="min-w-185"
           header={
             <div className={`${LINE_GRID} text-sm font-medium`}>
               <span>Item Number</span>
+              <span className="text-center">New</span>
               <span>Description</span>
               <span className="text-right">Qty</span>
               <span className="text-right">Unit Cost</span>
@@ -456,7 +459,7 @@ function PurchaseOrderFormFields({
           }
           footer={
             <div className={`${LINE_GRID} text-sm font-medium`}>
-              <span className="col-span-4 text-right">Subtotal</span>
+              <span className="col-span-5 text-right">Subtotal</span>
               <span className="text-right tabular-nums">
                 {formatCurrency(subtotal)}
               </span>
@@ -482,6 +485,17 @@ function PurchaseOrderFormFields({
                   onSelect={(p) => pickProduct(l.key, p)}
                   focusNext={() => qtyRefs.current.get(l.key)?.focus()}
                 />
+
+                {/* Prints as a check in the PO's "New" column. */}
+                <div className="flex justify-center">
+                  <Checkbox
+                    aria-label={`Line ${lineIndex + 1} is a new item`}
+                    checked={l.isNew}
+                    onCheckedChange={(checked) =>
+                      updateLine(l.key, { isNew: checked === true })
+                    }
+                  />
+                </div>
 
                 <span className="text-muted-foreground truncate text-sm">
                   {l.description || '—'}

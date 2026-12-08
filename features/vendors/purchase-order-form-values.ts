@@ -13,6 +13,8 @@ export const purchaseOrderLineSchema = z.object({
     description: z.string(),
     qtyOrdered: z.number(),
     unitCost: z.string(),
+    // Drafts kept before lines could be marked new restore as not new.
+    isNew: z.boolean().default(false),
 });
 export type PurchaseOrderLine = z.infer<typeof purchaseOrderLineSchema>;
 
@@ -48,6 +50,7 @@ export type ExistingPurchaseOrder = {
         description: string;
         qtyOrdered: number;
         unitCost: string;
+        isNew: boolean;
     }[];
 };
 
@@ -59,6 +62,7 @@ export function emptyPurchaseOrderLine(): PurchaseOrderLine {
         description: '',
         qtyOrdered: 0,
         unitCost: '',
+        isNew: false,
     };
 }
 
@@ -91,6 +95,7 @@ export function initialPurchaseOrderFormValues(
                   description: i.description,
                   qtyOrdered: i.qtyOrdered,
                   unitCost: i.unitCost,
+                  isNew: i.isNew,
               }))
             : [emptyPurchaseOrderLine()],
     };
@@ -124,7 +129,12 @@ export function purchaseOrderFormSnapshot(
         values.vendorInvoiceNumber,
         values.lines
             .filter((l) => !isBlankLine(l))
-            .map((l) => [l.productId, l.qtyOrdered, amount(l.unitCost)]),
+            .map((l) => [
+                l.productId,
+                l.qtyOrdered,
+                amount(l.unitCost),
+                l.isNew,
+            ]),
     ]);
 }
 

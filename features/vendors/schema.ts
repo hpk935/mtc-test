@@ -110,6 +110,8 @@ export const purchaseOrderItems = pgTable('purchase_order_items', {
     qtyReceived: integer('qty_received').notNull().default(0),
     unitCost: numeric('unit_cost', { precision: 10, scale: 2 }).notNull(),
     lineTotal: numeric('line_total', { precision: 12, scale: 2 }).notNull(),
+    // Marked by hand on the PO form; printed in the "New" column.
+    isNew: boolean('is_new').notNull().default(false),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

@@ -287,6 +287,7 @@ export async function createPurchaseOrder(
                             line.qtyOrdered,
                             line.unitCost,
                         ),
+                        isNew: line.isNew,
                     };
                 }),
             );
@@ -394,6 +395,7 @@ export async function updatePurchaseOrderDraft(
                             line.qtyOrdered,
                             line.unitCost,
                         ),
+                        isNew: line.isNew,
                     };
                 }),
             );

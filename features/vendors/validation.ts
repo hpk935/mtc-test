@@ -134,6 +134,7 @@ export const purchaseOrderItemSchema = z.object({
         .min(1, 'Unit cost is required')
         .regex(/^\d*\.?\d+$/, 'Unit cost must be a number')
         .refine((v) => Number(v) > 0, { message: 'Unit cost must be > 0' }),
+    isNew: z.boolean().default(false),
 });
 export type PurchaseOrderItemInput = z.infer<typeof purchaseOrderItemSchema>;
 

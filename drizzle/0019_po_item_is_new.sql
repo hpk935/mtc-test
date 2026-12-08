@@ -1,0 +1,1 @@
+ALTER TABLE "purchase_order_items" ADD COLUMN "is_new" boolean DEFAULT false NOT NULL;

@@ -130,8 +130,10 @@ export function PurchaseOrderPrintSheet({
                     {index + 1}
                   </td>
                   <td className={`${td} text-center`}>{line.itemNumber}</td>
-                  {/* New — no rule for "new" yet; left blank to mark by hand. */}
-                  <td className={td} />
+                  {/* New — checked on the PO form. */}
+                  <td className={`${td} text-center font-sans font-bold`}>
+                    {line.isNew ? '✓' : ''}
+                  </td>
                   <td className={td}>{line.description}</td>
                   <td className={`${td} text-center tabular-nums`}>
                     {line.qtyOrdered}

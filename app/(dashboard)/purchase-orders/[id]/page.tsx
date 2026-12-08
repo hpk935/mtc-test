@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { parseIdParam } from '@/lib/params';
-import { Printer } from 'lucide-react';
+import { Check, Printer } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -105,6 +105,7 @@ export default async function PurchaseOrderDetailPage({
             <TableHeader>
               <TableRow>
                 <TableHead>Item</TableHead>
+                <TableHead className="w-16 text-center">New</TableHead>
                 <TableHead className="text-right">Ordered</TableHead>
                 <TableHead className="text-right">Received</TableHead>
                 <TableHead className="text-right">Unit Cost</TableHead>
@@ -119,6 +120,14 @@ export default async function PurchaseOrderDetailPage({
                     <div className="text-muted-foreground text-xs">
                       {i.description}
                     </div>
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {i.isNew && (
+                      <Check
+                        className="mx-auto size-4"
+                        aria-label="New item"
+                      />
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {i.qtyOrdered}
