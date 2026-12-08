@@ -168,9 +168,10 @@ export async function updateVendor(
 async function generatePoNumber(
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
 ): Promise<string> {
-    // Sequential PO numbers starting at PO100001.
-    const prefix = 'PO';
-    const start = 100001;
+    // Sequential PO numbers MTC-0001, MTC-0002, … (MTC-10000 after MTC-9999).
+    // Only MTC- numbers count, so older PO100001-style numbers are left alone
+    // and don't affect the sequence.
+    const prefix = 'MTC-';
     const fromPos = prefix.length + 1;
     const [{ maxSuffix }] = await tx
         .select({
@@ -180,8 +181,8 @@ async function generatePoNumber(
         .where(
             sql`${purchaseOrders.poNumber} like ${`${prefix}%`} and substring(${purchaseOrders.poNumber} from ${fromPos}::int) ~ '^[0-9]+$'`,
         );
-    const next = Math.max((maxSuffix ?? 0) + 1, start);
-    return `${prefix}${next}`;
+    const next = (maxSuffix ?? 0) + 1;
+    return `${prefix}${String(next).padStart(4, '0')}`;
 }
 
 async function loadProductsForItems(
