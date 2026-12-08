@@ -55,6 +55,20 @@ export function getMtdRange(now: Date = pacificToday()): {
 }
 
 /**
+ * The dates picked for a report, or month to date for any left unpicked.
+ */
+export function periodOrMonthToDate(picked: {
+    startDate?: string;
+    endDate?: string;
+}): { startDate: string; endDate: string } {
+    const mtd = getMtdRange();
+    return {
+        startDate: picked.startDate ?? mtd.startDate,
+        endDate: picked.endDate ?? mtd.endDate,
+    };
+}
+
+/**
  * Year-to-date range ending at `now`.
  */
 export function getYtdRange(now: Date = pacificToday()): {

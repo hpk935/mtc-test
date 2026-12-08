@@ -132,6 +132,14 @@ export const NAV_SECTIONS: NavSection[] = [
                         url: '/reports/sales/aging-by-salesperson',
                     },
                     {
+                        title: 'Commission',
+                        url: '/reports/sales/commission',
+                    },
+                    {
+                        title: 'Payment Receipts',
+                        url: '/reports/sales/payment-receipts',
+                    },
+                    {
                         title: 'Inventory Status',
                         url: '/reports/products/inventory-status',
                     },

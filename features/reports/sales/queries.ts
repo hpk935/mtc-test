@@ -1,10 +1,30 @@
-import { and, asc, count, desc, eq, gte, lte, ne, or, sql } from 'drizzle-orm';
+import {
+    and,
+    asc,
+    count,
+    desc,
+    eq,
+    gte,
+    isNull,
+    lte,
+    ne,
+    or,
+    sql,
+} from 'drizzle-orm';
 import db from '@/lib/db';
 import { todayIso } from '@/lib/dates';
+import { roundCents } from '@/lib/utils';
 import { customers } from '@/features/customers/schema';
-import { invoices } from '@/features/invoices/schema';
+import { invoices, payments } from '@/features/invoices/schema';
+import type { PaymentMethod } from '@/features/invoices/constants';
 import { users } from '@/features/users/schema';
-import { getMtdRange, getPeriodRange, getYtdRange } from '../service';
+import {
+    getMtdRange,
+    getPeriodRange,
+    getYtdRange,
+    periodOrMonthToDate,
+} from '../service';
+import type { CommissionDateBy } from './validation';
 
 export type AgingBySalespersonFilters = {
     territory?: string;
@@ -453,3 +473,262 @@ export type SalespersonAgingDetail = Awaited<
     ReturnType<typeof getSalespersonAgingDetail>
 >;
 export type SalespersonAgingGroup = SalespersonAgingDetail['groups'][number];
+
+// -----------------------------------------------------------------------------
+// Payment Receipts — money received, by date, like the old Cash Receipts
+// Register.
+// -----------------------------------------------------------------------------
+
+export type PaymentReceiptsFilters = {
+    startDate?: string;
+    endDate?: string;
+    page?: number;
+    /** Days per page. */
+    pageSize?: number;
+};
+
+/** Days (not payments) per page — a day's receipts never split; a month
+ * fits on one page. */
+const PAYMENT_RECEIPTS_PAGE_SIZE = 31;
+
+/**
+ * One payment from a customer as it was received (say, a check): one
+ * payment row per invoice it paid, all with the same date, customer, method
+ * and reference. Without a reference, the rows saved together (same
+ * created_at, one transaction) are the receipt.
+ */
+export type PaymentReceipt = {
+    customerNumber: string;
+    customerName: string;
+    paymentMethod: PaymentMethod | null;
+    paymentRef: string | null;
+    lines: { invoiceNumber: string; invoiceAmount: number; amount: number }[];
+    total: number;
+};
+
+/** Money received per payment method; `unrecorded` is for payments from
+ * before the method was recorded. */
+export type PaymentMethodTotals = Record<PaymentMethod | 'unrecorded', number>;
+
+/** Money received: in all, and per payment method. */
+type AmountReceived = { total: number; byMethod: PaymentMethodTotals };
+
+export type PaymentReceiptDay = AmountReceived & {
+    date: string;
+    receipts: PaymentReceipt[];
+};
+
+function nothingReceived(): AmountReceived {
+    return {
+        total: 0,
+        byMethod: {
+            cash: 0,
+            check: 0,
+            credit_card: 0,
+            wire: 0,
+            other: 0,
+            unrecorded: 0,
+        },
+    };
+}
+
+function addReceived(
+    to: AmountReceived,
+    method: PaymentMethod | null,
+    amount: number,
+) {
+    const key = method ?? 'unrecorded';
+    to.total = roundCents(to.total + amount);
+    to.byMethod[key] = roundCents(to.byMethod[key] + amount);
+}
+
+/** Payments received in the period (month to date unless dates are picked),
+ * by date, then receipt, oldest first. */
+export async function getPaymentReceipts(filters: PaymentReceiptsFilters) {
+    const { startDate, endDate } = periodOrMonthToDate(filters);
+    const page = Math.max(1, filters.page ?? 1);
+    const pageSize = filters.pageSize ?? PAYMENT_RECEIPTS_PAGE_SIZE;
+
+    const rows = await db
+        .select({
+            paymentDate: payments.paymentDate,
+            customerNumber: invoices.customerNumber,
+            customerName: customers.customerName,
+            paymentMethod: payments.paymentMethod,
+            paymentRef: payments.paymentRef,
+            invoiceNumber: payments.invoiceNumber,
+            invoiceAmount: invoices.totalAmount,
+            amount: payments.amount,
+            savedAt: payments.createdAt,
+        })
+        .from(payments)
+        .innerJoin(invoices, eq(invoices.invoiceNumber, payments.invoiceNumber))
+        .innerJoin(
+            customers,
+            eq(customers.customerNumber, invoices.customerNumber),
+        )
+        .where(
+            and(
+                gte(payments.paymentDate, startDate),
+                lte(payments.paymentDate, endDate),
+                // Credit moving between invoices: no money received.
+                isNull(payments.appliedToInvoiceNumber),
+                isNull(payments.creditFromInvoiceNumber),
+            ),
+        )
+        .orderBy(asc(payments.paymentDate), asc(payments.id));
+
+    const days = new Map<string, PaymentReceiptDay>();
+    const receipts = new Map<string, PaymentReceipt>();
+    const totals = { ...nothingReceived(), receiptCount: 0 };
+    for (const row of rows) {
+        let day = days.get(row.paymentDate);
+        if (!day) {
+            day = { date: row.paymentDate, receipts: [], ...nothingReceived() };
+            days.set(row.paymentDate, day);
+        }
+        const key = JSON.stringify([
+            row.paymentDate,
+            row.customerNumber,
+            row.paymentMethod,
+            // Imported payments were each saved on their own, so the
+            // reference (the old system's receipt number) is what ties them.
+            row.paymentRef ?? row.savedAt.toISOString(),
+        ]);
+        let receipt = receipts.get(key);
+        if (!receipt) {
+            receipt = {
+                customerNumber: row.customerNumber,
+                customerName: row.customerName,
+                paymentMethod: row.paymentMethod,
+                paymentRef: row.paymentRef,
+                lines: [],
+                total: 0,
+            };
+            receipts.set(key, receipt);
+            day.receipts.push(receipt);
+            totals.receiptCount += 1;
+        }
+        const amount = Number(row.amount);
+        receipt.lines.push({
+            invoiceNumber: row.invoiceNumber,
+            invoiceAmount: Number(row.invoiceAmount),
+            amount,
+        });
+        receipt.total = roundCents(receipt.total + amount);
+        addReceived(day, row.paymentMethod, amount);
+        addReceived(totals, row.paymentMethod, amount);
+    }
+
+    const offset = (page - 1) * pageSize;
+    return {
+        periodRange: { startDate, endDate },
+        days: [...days.values()].slice(offset, offset + pageSize),
+        totals,
+        page,
+        pageSize,
+        totalCount: days.size,
+        totalPages: Math.max(1, Math.ceil(days.size / pageSize)),
+    };
+}
+
+// -----------------------------------------------------------------------------
+// Commission — one salesperson's invoices over a period, for working out
+// commission.
+// -----------------------------------------------------------------------------
+
+export type CommissionReportFilters = {
+    salesperson: string;
+    dateBy: CommissionDateBy;
+    startDate?: string;
+    endDate?: string;
+    page?: number;
+    pageSize?: number;
+};
+
+const COMMISSION_PAGE_SIZE = 100;
+
+/** A salesperson's invoices in the period (month to date unless dates are
+ * picked), with what they sold, shipped and cost; not voided ones. */
+export async function getCommissionReport(filters: CommissionReportFilters) {
+    const { startDate, endDate } = periodOrMonthToDate(filters);
+    const page = Math.max(1, filters.page ?? 1);
+    const pageSize = filters.pageSize ?? COMMISSION_PAGE_SIZE;
+    // By paid date: invoices paid in full in the period (commission is paid
+    // once the customer has paid).
+    const byPaid = filters.dateBy === 'paid';
+    const periodDate = byPaid ? invoices.paidDate : invoices.invoiceDate;
+    const where = and(
+        eq(invoices.salespersonCode, filters.salesperson),
+        byPaid
+            ? eq(invoices.invoiceStatus, 'paid')
+            : ne(invoices.invoiceStatus, 'voided'),
+        gte(periodDate, startDate),
+        lte(periodDate, endDate),
+    );
+
+    const [rows, [totalsRow]] = await Promise.all([
+        db
+            .select({
+                invoiceNumber: invoices.invoiceNumber,
+                customerNumber: invoices.customerNumber,
+                customerName: customers.customerName,
+                invoiceDate: invoices.invoiceDate,
+                totalAmount: invoices.totalAmount,
+                freightAmount: invoices.freightAmount,
+                costAmount: invoices.costAmount,
+                invoiceStatus: invoices.invoiceStatus,
+                balanceDue: invoices.balanceDue,
+                paidDate: invoices.paidDate,
+            })
+            .from(invoices)
+            .innerJoin(
+                customers,
+                eq(customers.customerNumber, invoices.customerNumber),
+            )
+            .where(where)
+            .orderBy(asc(periodDate), asc(invoices.invoiceNumber))
+            .limit(pageSize)
+            .offset((page - 1) * pageSize),
+        db
+            .select({
+                invoiceCount: count(),
+                salesAmount: sql<string>`coalesce(sum(${invoices.totalAmount}), 0)`,
+                shippingAmount: sql<string>`coalesce(sum(${invoices.freightAmount}), 0)`,
+                costAmount: sql<string>`coalesce(sum(${invoices.costAmount}), 0)`,
+            })
+            .from(invoices)
+            .where(where),
+    ]);
+
+    const invoiceCount = Number(totalsRow?.invoiceCount ?? 0);
+    return {
+        periodRange: { startDate, endDate },
+        rows: rows.map((r) => ({
+            invoiceNumber: r.invoiceNumber,
+            customerNumber: r.customerNumber,
+            customerName: r.customerName,
+            invoiceDate: r.invoiceDate,
+            // The invoice total, shipping included: what the old system
+            // reported as the sales amount.
+            salesAmount: Number(r.totalAmount),
+            shippingAmount: Number(r.freightAmount),
+            costAmount: Number(r.costAmount),
+            invoiceStatus: r.invoiceStatus,
+            balanceDue: Number(r.balanceDue),
+            paidDate: r.paidDate,
+        })),
+        totals: {
+            invoiceCount,
+            salesAmount: Number(totalsRow?.salesAmount ?? 0),
+            shippingAmount: Number(totalsRow?.shippingAmount ?? 0),
+            costAmount: Number(totalsRow?.costAmount ?? 0),
+        },
+        page,
+        pageSize,
+        totalCount: invoiceCount,
+        totalPages: Math.max(1, Math.ceil(invoiceCount / pageSize)),
+    };
+}
+
+export type CommissionReport = Awaited<ReturnType<typeof getCommissionReport>>;

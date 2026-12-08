@@ -1,8 +1,10 @@
 import {
   FileText,
+  HandCoins,
   ListOrdered,
   Package,
   PackageSearch,
+  Receipt,
   ShoppingBasket,
   UsersRound,
   Wallet,
@@ -45,6 +47,20 @@ const SALES_REPORT_CARDS = [
     title: 'Aging Report by Salesperson',
     description: 'AR aging buckets and sales totals rolled up per salesperson.',
     icon: UsersRound,
+  },
+  {
+    slug: 'sales/commission',
+    title: 'Commission Report',
+    description:
+      "A salesperson's invoices by invoice or paid date, with sales, shipping, and cost.",
+    icon: HandCoins,
+  },
+  {
+    slug: 'sales/payment-receipts',
+    title: 'Payment Receipt Report',
+    description:
+      'Payments received by date, with daily totals by payment method.',
+    icon: Receipt,
   },
 ] as const;
 
