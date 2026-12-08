@@ -12,10 +12,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { bulkUpdateProducts } from '../actions';
 import type { BulkUpdateChange, BulkUpdateTarget } from '../validation';
+import { ProductTypePicker } from './product-type-picker';
 
 /** "1 product", "271 products". */
 function productsLabel(count: number) {
@@ -79,7 +79,8 @@ export function ProductBulkActions(props: ProductBulkActionsProps) {
       <Dialog
         open={edit !== null}
         onOpenChange={(open) => !open && setEdit(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className={edit === 'productType' ? 'sm:max-w-lg' : 'sm:max-w-md'}>
           {/* Mounted only while open, so each opening starts fresh. */}
           {edit && (
             <BulkEditForm
@@ -141,21 +142,12 @@ function BulkEditForm({
       {asksForType && (
         <div className="mt-4 space-y-2">
           <Label htmlFor="bulkProductType">New Product Type</Label>
-          <Input
+          <ProductTypePicker
             id="bulkProductType"
-            list="bulkProductTypes"
-            placeholder="e.g. A01"
             value={productType}
-            onChange={(e) => setProductType(e.target.value)}
-            maxLength={10}
-            required
-            autoFocus
+            onChange={setProductType}
+            productTypes={productTypes}
           />
-          <datalist id="bulkProductTypes">
-            {productTypes.map((type) => (
-              <option key={type} value={type} />
-            ))}
-          </datalist>
         </div>
       )}
 
