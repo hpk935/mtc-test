@@ -1,0 +1,11 @@
+import { ReferenceCodeListPage } from '@/features/reference-codes/components/reference-code-pages';
+
+export default function ProductTypesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  return (
+    <ReferenceCodeListPage kind="productType" searchParams={searchParams} />
+  );
+}

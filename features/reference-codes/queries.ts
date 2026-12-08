@@ -88,14 +88,29 @@ export async function listReferenceCodes(
         .sort((a, b) => byCode(a.code, b.code));
 }
 
+/**
+ * Active codes of a kind, plus the code a record already holds: even if
+ * retired, and even if it was never set up, so it can still be chosen.
+ */
+async function activeOptions(
+    kind: ReferenceCodeKind,
+    currentCode?: string,
+): Promise<ReferenceCodeOption[]> {
+    const rows = await listReferenceCodes(kind);
+    const options = rows
+        .filter((t) => t.isActive || t.code === currentCode)
+        .map((t) => toOption(t.code, t.description));
+    if (currentCode?.trim() && !rows.some((t) => t.code === currentCode)) {
+        options.push(toOption(currentCode, currentCode));
+    }
+    return options;
+}
+
 /** Active freight terms, plus the code a record already holds even if retired. */
 export async function getFreightTermOptions(
     currentCode?: string,
 ): Promise<ReferenceCodeOption[]> {
-    const rows = await listReferenceCodes('freightTerm');
-    return rows
-        .filter((t) => t.isActive || t.code === currentCode)
-        .map((t) => toOption(t.code, t.description));
+    return activeOptions('freightTerm', currentCode);
 }
 
 export async function isReferenceCodeInUse(
@@ -103,4 +118,11 @@ export async function isReferenceCodeInUse(
     code: string,
 ) {
     return referenceCodeStores[kind].isInUse(code);
+}
+
+/** Active product types, plus the type a product already holds. */
+export async function getProductTypeOptions(
+    currentCode?: string,
+): Promise<ReferenceCodeOption[]> {
+    return activeOptions('productType', currentCode);
 }

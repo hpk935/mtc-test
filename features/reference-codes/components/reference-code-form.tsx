@@ -85,14 +85,17 @@ export function ReferenceCodeForm({ kind, record }: ReferenceCodeFormProps) {
               onChange={handleChange}
               placeholder={config.codePlaceholder}
               maxLength={config.codeMaxLength}
+              className={
+                config.uppercaseCode ? 'uppercase placeholder:normal-case' : ''
+              }
               readOnly={isEdit}
               disabled={isEdit}
               required
             />
             {isEdit ? (
               <p className="text-muted-foreground text-xs">
-                Codes can&apos;t be changed because customers, orders and
-                invoices refer to them.
+                Codes can&apos;t be changed because {config.usedBy} refer to
+                them.
               </p>
             ) : (
               <p className="text-muted-foreground text-xs">

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
-import { getProducts, getProductTypes } from '@/features/products/queries';
+import { getProducts, getProductTypesInUse } from '@/features/products/queries';
 import type { ProductFilter } from '@/features/products/product-filter';
+import { getProductTypeOptions } from '@/features/reference-codes/queries';
 import { ProductsHeader } from '@/features/products/components/products-header';
 import { ProductTable } from '@/features/products/components/product-table';
 import { DataTableSearch } from '@/components/data/data-table-search';
@@ -44,11 +45,15 @@ export default async function ProductsPage({
     productType,
   };
 
-  const [{ products, totalCount, totalPages }, productTypes] =
-    await Promise.all([
-      getProducts({ ...filter, page, pageSize: PAGE_SIZE }),
-      getProductTypes(),
-    ]);
+  const [
+    { products, totalCount, totalPages },
+    productTypes,
+    productTypeOptions,
+  ] = await Promise.all([
+    getProducts({ ...filter, page, pageSize: PAGE_SIZE }),
+    getProductTypesInUse(),
+    getProductTypeOptions(),
+  ]);
   const isAdmin = session.role === 'admin';
   // Keep the chosen type in the dropdown even once no product has it (say,
   // after all of them were moved to another type).
@@ -93,7 +98,7 @@ export default async function ProductsPage({
           totalCount={totalCount}
           filter={filter}
           canBulkEdit={isAdmin}
-          productTypes={productTypes}
+          productTypeOptions={productTypeOptions}
         />
       </div>
     </div>

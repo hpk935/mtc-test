@@ -61,19 +61,42 @@ async function checkTerritory(
         : `Territory "${codes.territoryCode}" is not available.`;
 }
 
-async function checkFreightTerm(
+/**
+ * An error message unless the code is active, for kinds a record may leave
+ * blank. The code a record already holds is accepted even once retired.
+ */
+async function checkActiveCode(
+    kind: 'freightTerm' | 'productType',
+    code: string,
+    stored: string | undefined,
+    name: string,
+): Promise<string | null> {
+    if (code === stored || !code.trim()) return null;
+    const found = await referenceCodeStores[kind].find(code);
+    return found?.isActive ? null : `${name} "${code}" is not available.`;
+}
+
+function checkFreightTerm(
     codes: Codes<'freightTerm'>,
     stored?: Codes<'freightTerm'>,
 ): Promise<string | null> {
-    if (codes.freightTerm === stored?.freightTerm || !codes.freightTerm.trim()) {
-        return null;
-    }
-    const freightTerm = await referenceCodeStores.freightTerm.find(
+    return checkActiveCode(
+        'freightTerm',
         codes.freightTerm,
+        stored?.freightTerm,
+        'Freight term',
     );
-    return freightTerm?.isActive
-        ? null
-        : `Freight term "${codes.freightTerm}" is not available.`;
+}
+
+/**
+ * Returns an error message unless the product type is active. A blank type is
+ * allowed, and so is the type a product already holds, even once retired.
+ */
+export function validateProductType(
+    productType: string,
+    stored?: string,
+): Promise<string | null> {
+    return checkActiveCode('productType', productType, stored, 'Product type');
 }
 
 function valuesFor(
@@ -173,12 +196,12 @@ export async function deleteReferenceCodeRecord(
     code: string,
 ): Promise<ActionResult> {
     const store = referenceCodeStores[kind];
-    const { singular } = REFERENCE_CODE_KIND[kind];
+    const { singular, usedBy } = REFERENCE_CODE_KIND[kind];
     if (!(await store.find(code))) return notFound(kind, code);
     if (await store.isInUse(code)) {
         return {
             success: false,
-            error: `${singular} "${code}" is in use by customers, orders or invoices. Deactivate it instead.`,
+            error: `${singular} "${code}" is in use by ${usedBy}. Deactivate it instead.`,
         };
     }
 

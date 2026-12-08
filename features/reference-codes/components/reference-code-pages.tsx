@@ -16,8 +16,8 @@ import { ReferenceCodeTable } from './reference-code-table';
 import { ReferenceCodeForm } from './reference-code-form';
 import { ReferenceCodeActions } from './reference-code-actions';
 
-// Shared bodies for the payment term, territory and freight term routes, which
-// differ only in their kind.
+// Shared bodies for the payment term, territory, freight term and product type
+// routes, which differ only in their kind.
 
 const statusOptions = [
   { label: 'Active', value: 'active' },
@@ -128,8 +128,8 @@ export async function EditReferenceCodePage({
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {inUse
-              ? 'In use by customers, orders or invoices, so it can be deactivated but not deleted.'
-              : 'Not used by any customer, order or invoice.'}
+              ? `In use by ${config.usedBy}, so it can be deactivated but not deleted.`
+              : `Not used by any ${config.usedBy}.`}
           </p>
         </div>
         <ReferenceCodeActions

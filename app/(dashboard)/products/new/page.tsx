@@ -2,10 +2,12 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ProductForm } from '@/features/products/components/product-form';
+import { getProductTypeOptions } from '@/features/reference-codes/queries';
 import { requireAdmin } from '@/lib/auth';
 
 export default async function NewProductPage() {
   await requireAdmin();
+  const productTypeOptions = await getProductTypeOptions();
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -21,7 +23,7 @@ export default async function NewProductPage() {
           Add a new product to the catalog
         </p>
       </div>
-      <ProductForm />
+      <ProductForm productTypeOptions={productTypeOptions} />
     </div>
   );
 }

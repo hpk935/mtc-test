@@ -12,10 +12,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
 import { bulkUpdateProducts } from '../actions';
 import type { BulkUpdateChange, BulkUpdateTarget } from '../validation';
-import { ProductTypePicker } from './product-type-picker';
+import { ReferenceCodeCombobox } from '@/features/reference-codes/components/reference-code-combobox';
+import type { ReferenceCodeOption } from '@/features/reference-codes/types';
 
 /** "1 product", "271 products". */
 function productsLabel(count: number) {
@@ -55,8 +55,8 @@ interface ProductBulkActionsProps {
   target: BulkUpdateTarget;
   /** How many products `target` covers, for the confirmation. */
   count: number;
-  /** Product types in use, suggested when changing the type. */
-  productTypes: string[];
+  /** Active product types, offered when changing the type. */
+  productTypeOptions: ReferenceCodeOption[];
   /** Called once the change is saved. */
   onDone: () => void;
 }
@@ -79,8 +79,7 @@ export function ProductBulkActions(props: ProductBulkActionsProps) {
       <Dialog
         open={edit !== null}
         onOpenChange={(open) => !open && setEdit(null)}>
-        <DialogContent
-          className={edit === 'productType' ? 'sm:max-w-lg' : 'sm:max-w-md'}>
+        <DialogContent className="sm:max-w-md">
           {/* Mounted only while open, so each opening starts fresh. */}
           {edit && (
             <BulkEditForm
@@ -103,7 +102,7 @@ function BulkEditForm({
   edit,
   target,
   count,
-  productTypes,
+  productTypeOptions,
   onDone,
   onCancel,
 }: ProductBulkActionsProps & { edit: BulkEdit; onCancel: () => void }) {
@@ -115,12 +114,14 @@ function BulkEditForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const newType = productType.trim();
     startTransition(async () => {
-      const result = await bulkUpdateProducts(target, bulkEdit.change(newType));
+      const result = await bulkUpdateProducts(
+        target,
+        bulkEdit.change(productType),
+      );
       if (result.success) {
         toast.success(
-          bulkEdit.saved(productsLabel(result.data.updated), newType),
+          bulkEdit.saved(productsLabel(result.data.updated), productType),
         );
         onDone();
         router.refresh();
@@ -140,13 +141,15 @@ function BulkEditForm({
       </DialogHeader>
 
       {asksForType && (
-        <div className="mt-4 space-y-2">
-          <Label htmlFor="bulkProductType">New Product Type</Label>
-          <ProductTypePicker
+        <div className="mt-4">
+          <ReferenceCodeCombobox
             id="bulkProductType"
+            label="New Product Type"
+            placeholder="Select product type"
+            searchPlaceholder="Search product types..."
+            options={productTypeOptions}
             value={productType}
-            onChange={setProductType}
-            productTypes={productTypes}
+            onValueChange={setProductType}
           />
         </div>
       )}
@@ -162,7 +165,7 @@ function BulkEditForm({
         <Button
           type="submit"
           variant={bulkEdit.destructive ? 'destructive' : 'default'}
-          disabled={isPending || (asksForType && !productType.trim())}>
+          disabled={isPending || (asksForType && !productType)}>
           {isPending ? 'Saving...' : bulkEdit.label}
         </Button>
       </DialogFooter>

@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { findProductById } from '@/features/products/queries';
 import { ProductForm } from '@/features/products/components/product-form';
+import { getProductTypeOptions } from '@/features/reference-codes/queries';
 import { requirePermission } from '@/lib/auth';
 
 export default async function EditProductPage({
@@ -22,6 +23,8 @@ export default async function EditProductPage({
   if (!product) {
     notFound();
   }
+
+  const productTypeOptions = await getProductTypeOptions(product.productType);
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -44,6 +47,7 @@ export default async function EditProductPage({
         product={product}
         mode="edit"
         readOnly={session.role !== 'admin'}
+        productTypeOptions={productTypeOptions}
       />
     </div>
   );

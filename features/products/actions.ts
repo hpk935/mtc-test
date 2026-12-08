@@ -101,12 +101,10 @@ export async function bulkUpdateProducts(
         };
     }
 
-    const updated = await bulkUpdateProductRecords(
+    const result = await bulkUpdateProductRecords(
         parsed.data.target,
         parsed.data.change,
     );
-
-    revalidatePath('/products');
-
-    return { success: true, data: { updated } };
+    if (result.success) revalidatePath('/products');
+    return result;
 }

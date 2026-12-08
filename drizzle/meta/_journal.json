@@ -141,6 +141,13 @@
       "when": 1796692014540,
       "tag": "0019_po_item_is_new",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796697098271,
+      "tag": "0020_product_types",
+      "breakpoints": true
     }
   ]
 }

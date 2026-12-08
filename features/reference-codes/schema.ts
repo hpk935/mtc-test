@@ -49,3 +49,13 @@ export const freightTerms = pgTable('freight_terms', {
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Products store the product type code as plain text with no foreign key,
+// because a blank product type is allowed there.
+export const productTypes = pgTable('product_types', {
+    code: varchar('code', { length: 10 }).primaryKey(),
+    description: varchar('description', { length: 255 }).notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});

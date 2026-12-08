@@ -20,6 +20,7 @@ import {
   type ProductFilter,
 } from '@/features/products/product-filter';
 import type { BulkUpdateTarget } from '@/features/products/validation';
+import type { ReferenceCodeOption } from '@/features/reference-codes/types';
 import { ProductBulkActions } from './product-bulk-actions';
 
 function formatCurrency(value: string): string {
@@ -35,8 +36,8 @@ interface ProductTableProps {
   filter: ProductFilter;
   /** Admins can tick products and edit them in bulk. */
   canBulkEdit: boolean;
-  /** Product types in use, suggested when changing the type in bulk. */
-  productTypes: string[];
+  /** Active product types, offered when changing the type in bulk. */
+  productTypeOptions: ReferenceCodeOption[];
 }
 
 export function ProductTable({
@@ -44,7 +45,7 @@ export function ProductTable({
   totalCount,
   filter,
   canBulkEdit,
-  productTypes,
+  productTypeOptions,
 }: ProductTableProps) {
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   // Every product matching the filter, on this page and the others.
@@ -117,7 +118,7 @@ export function ProductTable({
             <ProductBulkActions
               target={target}
               count={count}
-              productTypes={productTypes}
+              productTypeOptions={productTypeOptions}
               onDone={clearSelection}
             />
             <Button size="sm" variant="ghost" onClick={clearSelection}>

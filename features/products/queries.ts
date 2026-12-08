@@ -81,7 +81,7 @@ export async function getProducts({
 }
 
 /** Every product type in use, for filtering the products list by type. */
-export async function getProductTypes(): Promise<string[]> {
+export async function getProductTypesInUse(): Promise<string[]> {
     const rows = await db
         .selectDistinct({ productType: products.productType })
         .from(products)

@@ -1,5 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import db from '@/lib/db';
+import { validateProductType } from '@/features/reference-codes/service';
 import { products } from './schema';
 import {
     findProductById,
@@ -33,6 +34,9 @@ export async function createProductRecord(
             error: 'A product with this item number already exists.',
         };
     }
+
+    const typeError = await validateProductType(input.productType);
+    if (typeError) return { success: false as const, error: typeError };
 
     await db.insert(products).values({
         productId: input.productId,
@@ -84,6 +88,12 @@ export async function updateProductRecord(
         }
     }
 
+    const typeError = await validateProductType(
+        input.productType,
+        existing.productType,
+    );
+    if (typeError) return { success: false as const, error: typeError };
+
     await db
         .update(products)
         .set({
@@ -113,11 +123,16 @@ export async function updateProductRecord(
     return { success: true as const, data: undefined };
 }
 
-/** Applies one change to many products. Returns how many were changed. */
+/** Applies one change to many products, saying how many were changed. */
 export async function bulkUpdateProductRecords(
     target: BulkUpdateTarget,
     change: BulkUpdateChange,
-): Promise<number> {
+) {
+    if ('productType' in change) {
+        const typeError = await validateProductType(change.productType);
+        if (typeError) return { success: false as const, error: typeError };
+    }
+
     const updated = await db
         .update(products)
         .set({ ...change, updatedAt: new Date() })
@@ -127,5 +142,5 @@ export async function bulkUpdateProductRecords(
                 : productFilterWhere(target.filter),
         )
         .returning({ productId: products.productId });
-    return updated.length;
+    return { success: true as const, data: { updated: updated.length } };
 }

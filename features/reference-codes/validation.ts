@@ -29,6 +29,9 @@ export function referenceCodeSchema(kind: ReferenceCodeKind) {
             .max(
                 config.codeMaxLength,
                 `Code must be ${config.codeMaxLength} characters or fewer`,
+            )
+            .transform((code) =>
+                config.uppercaseCode ? code.toUpperCase() : code,
             ),
         description: z
             .string()

@@ -15,6 +15,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { ReferenceCodeCombobox } from '@/features/reference-codes/components/reference-code-combobox';
+import type { ReferenceCodeOption } from '@/features/reference-codes/types';
 import { createProduct, updateProduct } from '../actions';
 import { UNITS_SOLD_BY } from '../constants';
 import type { Product } from '../types';
@@ -54,12 +56,15 @@ interface ProductFormProps {
   product?: Product;
   mode?: 'create' | 'edit';
   readOnly?: boolean;
+  /** Active product types, plus the one this product already has. */
+  productTypeOptions: ReferenceCodeOption[];
 }
 
 export function ProductForm({
   product,
   mode = 'create',
   readOnly,
+  productTypeOptions,
 }: ProductFormProps) {
   const serverAction = mode === 'edit' ? updateProduct : createProduct;
   const isEdit = mode === 'edit';
@@ -192,19 +197,21 @@ export function ProductForm({
             maxLength={500}
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="productType">
-            Product Type <OptionalTag />
-          </Label>
-          <Input
-            id="productType"
-            name="productType"
-            placeholder="e.g. A01"
-            value={formValues.productType}
-            onChange={handleChange}
-            maxLength={10}
-          />
-        </div>
+        <ReferenceCodeCombobox
+          id="productType"
+          name="productType"
+          label={
+            <>
+              Product Type <OptionalTag />
+            </>
+          }
+          placeholder="Select product type"
+          searchPlaceholder="Search product types..."
+          noneLabel="No product type"
+          options={productTypeOptions}
+          value={formValues.productType}
+          onValueChange={(v) => handleSelectChange('productType', v)}
+        />
         <div className="space-y-2">
           <Label htmlFor="upcNumber">
             UPC Number <OptionalTag />

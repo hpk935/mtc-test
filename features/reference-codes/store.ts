@@ -4,7 +4,8 @@ import db from '@/lib/db';
 import { customers } from '@/features/customers/schema';
 import { orders } from '@/features/orders/schema';
 import { invoices } from '@/features/invoices/schema';
-import { freightTerms, terms, territories } from './schema';
+import { products } from '@/features/products/schema';
+import { freightTerms, productTypes, terms, territories } from './schema';
 import type { ReferenceCodeKind } from './constants';
 import type { ReferenceCodeRecord, ReferenceCodeValues } from './types';
 
@@ -16,7 +17,7 @@ interface ReferenceCodeStore {
     insert(code: string, values: ReferenceCodeValues): Promise<void>;
     update(code: string, values: ReferenceCodeValues): Promise<void>;
     remove(code: string): Promise<void>;
-    /** Does any customer, order or invoice hold this code? */
+    /** Does any record (see the kind's `usedBy`) hold this code? */
     isInUse(code: string): Promise<boolean>;
 }
 
@@ -33,7 +34,11 @@ async function isHeldBy(columns: PgColumn[], code: string): Promise<boolean> {
 }
 
 async function findSpelling(
-    table: typeof terms | typeof territories | typeof freightTerms,
+    table:
+        | typeof terms
+        | typeof territories
+        | typeof freightTerms
+        | typeof productTypes,
     code: string,
 ): Promise<string | null> {
     const [row] = await db
@@ -116,43 +121,54 @@ const territoryStore: ReferenceCodeStore = {
         ),
 };
 
-const freightTermStore: ReferenceCodeStore = {
-    async all() {
-        return (await db.select().from(freightTerms)).map((row) => ({
-            ...row,
-            netDays: null,
-        }));
-    },
-    async find(code) {
-        const [row] = await db
-            .select()
-            .from(freightTerms)
-            .where(eq(freightTerms.code, code));
-        return row ? { ...row, netDays: null } : null;
-    },
-    findSpelling: (code) => findSpelling(freightTerms, code),
-    async insert(code, { description, isActive }) {
-        await db.insert(freightTerms).values({ code, description, isActive });
-    },
-    async update(code, { description, isActive }) {
-        await db
-            .update(freightTerms)
-            .set({ description, isActive, updatedAt: new Date() })
-            .where(eq(freightTerms.code, code));
-    },
-    async remove(code) {
-        await db.delete(freightTerms).where(eq(freightTerms.code, code));
-    },
-    isInUse: (code) =>
-        isHeldBy(
-            [
-                customers.defaultFreightTerm,
-                orders.freightTerm,
-                invoices.freightTerm,
-            ],
-            code,
-        ),
-};
+/**
+ * A store for kinds that are just a code, a description and a status, held as
+ * plain text in `usedBy` columns.
+ */
+function describedCodeStore(
+    table: typeof freightTerms | typeof productTypes,
+    usedBy: PgColumn[],
+): ReferenceCodeStore {
+    return {
+        async all() {
+            return (await db.select().from(table)).map((row) => ({
+                ...row,
+                netDays: null,
+            }));
+        },
+        async find(code) {
+            const [row] = await db
+                .select()
+                .from(table)
+                .where(eq(table.code, code));
+            return row ? { ...row, netDays: null } : null;
+        },
+        findSpelling: (code) => findSpelling(table, code),
+        async insert(code, { description, isActive }) {
+            await db.insert(table).values({ code, description, isActive });
+        },
+        async update(code, { description, isActive }) {
+            await db
+                .update(table)
+                .set({ description, isActive, updatedAt: new Date() })
+                .where(eq(table.code, code));
+        },
+        async remove(code) {
+            await db.delete(table).where(eq(table.code, code));
+        },
+        isInUse: (code) => isHeldBy(usedBy, code),
+    };
+}
+
+const freightTermStore = describedCodeStore(freightTerms, [
+    customers.defaultFreightTerm,
+    orders.freightTerm,
+    invoices.freightTerm,
+]);
+
+const productTypeStore = describedCodeStore(productTypes, [
+    products.productType,
+]);
 
 export const referenceCodeStores: Record<
     ReferenceCodeKind,
@@ -161,4 +177,5 @@ export const referenceCodeStores: Record<
     term: termStore,
     territory: territoryStore,
     freightTerm: freightTermStore,
+    productType: productTypeStore,
 };

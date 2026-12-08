@@ -2,6 +2,7 @@ export const REFERENCE_CODE_KINDS = [
     'term',
     'territory',
     'freightTerm',
+    'productType',
 ] as const;
 export type ReferenceCodeKind = (typeof REFERENCE_CODE_KINDS)[number];
 
@@ -16,6 +17,10 @@ export interface ReferenceCodeKindConfig {
     /** Payment terms carry the days until an invoice is due. */
     hasNetDays: boolean;
     summary: string;
+    /** What may hold a code, which then can't be deleted. */
+    usedBy: string;
+    /** Codes are stored in capitals, however they're typed. */
+    uppercaseCode: boolean;
 }
 
 export const REFERENCE_CODE_KIND: Record<
@@ -30,6 +35,8 @@ export const REFERENCE_CODE_KIND: Record<
         codePlaceholder: 'e.g. N30',
         hasNetDays: true,
         summary: 'Payment terms set when an invoice falls due.',
+        usedBy: 'customers, orders or invoices',
+        uppercaseCode: false,
     },
     territory: {
         singular: 'Territory',
@@ -39,6 +46,8 @@ export const REFERENCE_CODE_KIND: Record<
         codePlaceholder: 'e.g. WEST',
         hasNetDays: false,
         summary: 'Sales territories assigned to customers and orders.',
+        usedBy: 'customers, orders or invoices',
+        uppercaseCode: false,
     },
     freightTerm: {
         singular: 'Freight Term',
@@ -48,6 +57,19 @@ export const REFERENCE_CODE_KIND: Record<
         codePlaceholder: 'e.g. 10% FREIGHT',
         hasNetDays: false,
         summary: 'Freight terms offered on customers and orders.',
+        usedBy: 'customers, orders or invoices',
+        uppercaseCode: false,
+    },
+    productType: {
+        singular: 'Product Type',
+        plural: 'Product Types',
+        path: '/product-types',
+        codeMaxLength: 10,
+        codePlaceholder: 'e.g. P04',
+        hasNetDays: false,
+        summary: 'Product types group the products in the catalog.',
+        usedBy: 'products',
+        uppercaseCode: true,
     },
 };
 
