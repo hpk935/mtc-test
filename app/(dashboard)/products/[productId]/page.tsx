@@ -3,8 +3,12 @@ import { parseIdParam } from '@/lib/params';
 import Link from 'next/link';
 import { ArrowLeft, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { findProductById } from '@/features/products/queries';
+import {
+  findProductById,
+  getStockAdjustments,
+} from '@/features/products/queries';
 import { ProductForm } from '@/features/products/components/product-form';
+import { StockAdjustments } from '@/features/products/components/stock-adjustments';
 import { getProductTypeOptions } from '@/features/reference-codes/queries';
 import { requirePermission } from '@/lib/auth';
 
@@ -24,7 +28,10 @@ export default async function EditProductPage({
     notFound();
   }
 
-  const productTypeOptions = await getProductTypeOptions(product.productType);
+  const [productTypeOptions, adjustments] = await Promise.all([
+    getProductTypeOptions(product.productType),
+    getStockAdjustments(product.productId),
+  ]);
   const isAdmin = session.role === 'admin';
 
   return (
@@ -54,11 +61,19 @@ export default async function EditProductPage({
         )}
       </div>
       <ProductForm
-        key={String(product.updatedAt)}
         product={product}
         mode="edit"
         readOnly={!isAdmin}
         productTypeOptions={productTypeOptions}
+        stockAdjustments={
+          <StockAdjustments
+            productId={product.productId}
+            qtyInStock={product.qtyInStock}
+            qtyCommitted={product.qtyCommitted}
+            adjustments={adjustments}
+            canAdjust={isAdmin}
+          />
+        }
       />
     </div>
   );

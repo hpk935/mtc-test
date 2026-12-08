@@ -6,10 +6,16 @@ import { requireAdmin } from '@/lib/auth';
 import {
     bulkUpdateSchema,
     createProductSchema,
+    stockAdjustmentSchema,
     updateProductSchema,
 } from './validation';
-import type { BulkUpdateChange, BulkUpdateTarget } from './validation';
+import type {
+    BulkUpdateChange,
+    BulkUpdateTarget,
+    StockAdjustmentInput,
+} from './validation';
 import {
+    adjustProductStock,
     bulkUpdateProductRecords,
     createProductRecord,
     generateProductId,
@@ -106,5 +112,37 @@ export async function bulkUpdateProducts(
         parsed.data.change,
     );
     if (result.success) revalidatePath('/products');
+    return result;
+}
+
+/**
+ * Sets a product's Qty In Stock by hand, for counts and corrections that no
+ * purchase order or invoice explains, and logs why.
+ */
+export async function adjustStock(
+    productId: number,
+    input: StockAdjustmentInput,
+): Promise<ActionResult<{ previousQty: number; newQty: number }>> {
+    const session = await requireAdmin();
+
+    const parsed = stockAdjustmentSchema.safeParse(input);
+    if (!parsed.success) {
+        return {
+            success: false,
+            error:
+                parsed.error.issues[0]?.message ??
+                'Please check the count and reason.',
+        };
+    }
+
+    const result = await adjustProductStock(
+        productId,
+        parsed.data,
+        session.employeeId,
+    );
+    if (result.success) {
+        revalidatePath(`/products/${productId}`);
+        revalidatePath('/products');
+    }
     return result;
 }

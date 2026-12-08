@@ -1,7 +1,8 @@
 import { eq, inArray } from 'drizzle-orm';
+import type { z } from 'zod/v4';
 import db from '@/lib/db';
 import { validateProductType } from '@/features/reference-codes/service';
-import { products } from './schema';
+import { products, stockAdjustments } from './schema';
 import {
     findProductById,
     findProductByItemNumber,
@@ -12,6 +13,7 @@ import type {
     BulkUpdateChange,
     BulkUpdateTarget,
     CreateProductInput,
+    stockAdjustmentSchema,
     UpdateProductInput,
 } from './validation';
 
@@ -143,4 +145,58 @@ export async function bulkUpdateProductRecords(
         )
         .returning({ productId: products.productId });
     return { success: true as const, data: { updated: updated.length } };
+}
+
+/**
+ * Sets a product's Qty In Stock to a counted number, with Qty Available
+ * following it, and logs the change. Committed and on-order quantities are
+ * left to sales and purchase orders.
+ */
+export async function adjustProductStock(
+    productId: number,
+    input: z.output<typeof stockAdjustmentSchema>,
+    adjustedBy: string,
+) {
+    return db.transaction(async (tx) => {
+        const [product] = await tx
+            .select({
+                qtyInStock: products.qtyInStock,
+                qtyCommitted: products.qtyCommitted,
+            })
+            .from(products)
+            .where(eq(products.productId, productId))
+            .for('update');
+        if (!product) {
+            return { success: false as const, error: 'Product not found.' };
+        }
+        if (product.qtyInStock === input.qtyInStock) {
+            return {
+                success: false as const,
+                error: `Qty In Stock is already ${product.qtyInStock.toLocaleString()}.`,
+            };
+        }
+
+        await tx
+            .update(products)
+            .set({
+                qtyInStock: input.qtyInStock,
+                qtyAvailable: input.qtyInStock - product.qtyCommitted,
+                updatedAt: new Date(),
+            })
+            .where(eq(products.productId, productId));
+        await tx.insert(stockAdjustments).values({
+            productId,
+            previousQty: product.qtyInStock,
+            newQty: input.qtyInStock,
+            reason: input.reason,
+            adjustedBy,
+            // Stamped here, not by the database's clock, which may not be UTC.
+            createdAt: new Date(),
+        });
+
+        return {
+            success: true as const,
+            data: { previousQty: product.qtyInStock, newQty: input.qtyInStock },
+        };
+    });
 }

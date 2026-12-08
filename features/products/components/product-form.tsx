@@ -37,7 +37,9 @@ function FormSection({
         <h3 className="text-sm font-medium">{title}</h3>
         <p className="text-muted-foreground mt-1 text-sm">{description}</p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+      {/* min-w-0: a wide child (the stock log) scrolls or wraps instead of
+          stretching the page past the screen. */}
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">{children}</div>
     </div>
   );
 }
@@ -52,7 +54,8 @@ function OptionalTag() {
 
 const initialState: ActionResult = { success: false, error: '' };
 
-function productFormValues(product?: Product) {
+/** What the form edits about a product. */
+function detailValues(product?: Product) {
   return {
     itemNumber: product?.itemNumber ?? '',
     description: product?.description ?? '',
@@ -69,17 +72,27 @@ function productFormValues(product?: Product) {
     landedCost: product?.landedCost ?? '',
     minimumPackPrice: product?.minimumPackPrice ?? '',
     casePrice: product?.casePrice ?? '',
+    nob: String(product?.nob ?? ''),
+    isDiscontinued: product?.isDiscontinued ?? false,
+    htsCode: product?.htsCode ?? '',
+    leadTime: product?.leadTime ?? '',
+  };
+}
+
+/** A product's stock, which only a new product's form sets. */
+function stockValues(product?: Product) {
+  return {
     qtyInStock: product?.qtyInStock != null ? String(product.qtyInStock) : '',
     qtyCommitted:
       product?.qtyCommitted != null ? String(product.qtyCommitted) : '',
     qtyAvailable:
       product?.qtyAvailable != null ? String(product.qtyAvailable) : '',
     qtyOnOrder: product?.qtyOnOrder != null ? String(product.qtyOnOrder) : '',
-    nob: String(product?.nob ?? ''),
-    isDiscontinued: product?.isDiscontinued ?? false,
-    htsCode: product?.htsCode ?? '',
-    leadTime: product?.leadTime ?? '',
   };
+}
+
+function productFormValues(product?: Product) {
+  return { ...detailValues(product), ...stockValues(product) };
 }
 
 interface ProductFormProps {
@@ -94,14 +107,31 @@ interface ProductFormProps {
    * number, UPC, stock, and discontinued status.
    */
   copyOf?: Product;
+  /** Shown at the foot of the Inventory section. */
+  stockAdjustments?: React.ReactNode;
 }
 
-export function ProductForm({
+/**
+ * While editing, the form starts over from the saved product only when a
+ * save changes its details. Stock moving underneath it (an adjustment, a PO
+ * receipt, an invoice) keeps unsaved edits, and whatever is open, as they are.
+ */
+export function ProductForm(props: ProductFormProps) {
+  return (
+    <ProductFormFields
+      key={JSON.stringify(detailValues(props.product))}
+      {...props}
+    />
+  );
+}
+
+function ProductFormFields({
   product,
   mode = 'create',
   readOnly,
   productTypeOptions,
   copyOf,
+  stockAdjustments,
 }: ProductFormProps) {
   const serverAction = mode === 'edit' ? updateProduct : createProduct;
   const isEdit = mode === 'edit';
@@ -144,6 +174,8 @@ export function ProductForm({
   };
 
   const [formValues, setFormValues] = useState(buildInitialValues);
+  // Stock isn't edited here once the product exists, so show it as it is now.
+  const stock = isEdit && product ? stockValues(product) : formValues;
   const [savedValues, setSavedValues] = useState(buildInitialValues);
 
   const isDirty =
@@ -437,7 +469,7 @@ export function ProductForm({
         title="Inventory"
         description={
           isEdit
-            ? 'Stock levels are maintained by purchase order receipts and invoices.'
+            ? 'Stock levels are maintained by purchase order receipts and invoices, or set by hand under Stock Adjustments.'
             : 'Opening stock level. Qty On Order is derived from open purchase orders.'
         }>
         <div className="space-y-2">
@@ -451,7 +483,7 @@ export function ProductForm({
             required={!isEdit}
             readOnly={isEdit}
             disabled={isEdit}
-            value={formValues.qtyInStock}
+            value={stock.qtyInStock}
             onChange={handleChange}
           />
         </div>
@@ -460,7 +492,7 @@ export function ProductForm({
           <Input
             id="qtyCommitted"
             type="number"
-            value={formValues.qtyCommitted}
+            value={stock.qtyCommitted}
             readOnly
             disabled
           />
@@ -471,7 +503,7 @@ export function ProductForm({
             id="qtyAvailable"
             type="number"
             value={
-              Number(formValues.qtyInStock) - Number(formValues.qtyCommitted)
+              Number(stock.qtyInStock) - Number(stock.qtyCommitted)
             }
             readOnly
             disabled
@@ -483,11 +515,14 @@ export function ProductForm({
             id="qtyOnOrder"
             name="qtyOnOrder"
             type="number"
-            value={formValues.qtyOnOrder}
+            value={stock.qtyOnOrder}
             readOnly
             disabled
           />
         </div>
+        {stockAdjustments && (
+          <div className="min-w-0 sm:col-span-2">{stockAdjustments}</div>
+        )}
       </FormSection>
 
       <Separator />

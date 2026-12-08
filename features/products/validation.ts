@@ -117,3 +117,21 @@ export const bulkUpdateSchema = z.object({
     target: bulkUpdateTargetSchema,
     change: bulkUpdateChangeSchema,
 });
+
+// Setting Qty In Stock by hand, outside purchase order receipts and invoices.
+export const stockAdjustmentSchema = z.object({
+    qtyInStock: z
+        .string()
+        .trim()
+        .min(1, 'Enter the new Qty In Stock.')
+        .regex(/^\d+$/, 'Qty In Stock must be a whole number, 0 or more.')
+        .transform(Number)
+        .pipe(z.number().max(2_147_483_647, 'That count is too large.')),
+    reason: z
+        .string()
+        .trim()
+        .min(1, 'A reason is required.')
+        .max(500, 'Keep the reason to 500 characters or fewer.'),
+});
+
+export type StockAdjustmentInput = z.input<typeof stockAdjustmentSchema>;

@@ -1,13 +1,16 @@
 import { relations } from 'drizzle-orm';
 import {
     boolean,
+    index,
     integer,
     numeric,
     pgTable,
+    serial,
     timestamp,
     varchar,
 } from 'drizzle-orm/pg-core';
 import { orderItems } from '@/features/orders/schema';
+import { users } from '@/features/users/schema';
 import { purchaseOrderItems } from '@/features/vendors/schema';
 
 export const products = pgTable('products', {
@@ -59,4 +62,41 @@ export const products = pgTable('products', {
 export const productsRelations = relations(products, ({ many }) => ({
     orderItems: many(orderItems),
     purchaseOrderItems: many(purchaseOrderItems),
+    stockAdjustments: many(stockAdjustments),
 }));
+
+/**
+ * Each time someone set a product's Qty In Stock by hand, outside purchase
+ * order receipts and invoices: what it was, what it became, and why.
+ */
+export const stockAdjustments = pgTable(
+    'stock_adjustments',
+    {
+        id: serial('id').primaryKey(),
+        productId: integer('product_id')
+            .notNull()
+            .references(() => products.productId),
+        previousQty: integer('previous_qty').notNull(),
+        newQty: integer('new_qty').notNull(),
+        reason: varchar('reason', { length: 500 }).notNull(),
+        adjustedBy: varchar('adjusted_by', { length: 10 }).references(
+            () => users.employeeId,
+        ),
+        createdAt: timestamp('created_at').defaultNow().notNull(),
+    },
+    (t) => [index('stock_adjustments_product_id_idx').on(t.productId)],
+);
+
+export const stockAdjustmentsRelations = relations(
+    stockAdjustments,
+    ({ one }) => ({
+        product: one(products, {
+            fields: [stockAdjustments.productId],
+            references: [products.productId],
+        }),
+        adjustedByUser: one(users, {
+            fields: [stockAdjustments.adjustedBy],
+            references: [users.employeeId],
+        }),
+    }),
+);

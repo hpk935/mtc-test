@@ -1,6 +1,7 @@
-import { ilike, or, and, count, asc, eq, ne, sql } from 'drizzle-orm';
+import { ilike, or, and, count, asc, desc, eq, ne, sql } from 'drizzle-orm';
 import db from '@/lib/db';
-import { products } from './schema';
+import { users } from '@/features/users/schema';
+import { products, stockAdjustments } from './schema';
 import type { ProductFilter } from './product-filter';
 
 const PAGE_SIZE_DEFAULT = 20;
@@ -120,3 +121,27 @@ export async function getMaxProductId(): Promise<number> {
         .from(products);
     return result?.maxId ?? 0;
 }
+
+/** A product's manual stock changes, newest first. */
+export async function getStockAdjustments(productId: number) {
+    return db
+        .select({
+            id: stockAdjustments.id,
+            previousQty: stockAdjustments.previousQty,
+            newQty: stockAdjustments.newQty,
+            reason: stockAdjustments.reason,
+            // The person's name, or their employee ID if no user has it.
+            adjustedBy: sql<
+                string | null
+            >`coalesce(${users.firstName} || ' ' || ${users.lastName}, ${stockAdjustments.adjustedBy})`,
+            createdAt: stockAdjustments.createdAt,
+        })
+        .from(stockAdjustments)
+        .leftJoin(users, eq(users.employeeId, stockAdjustments.adjustedBy))
+        .where(eq(stockAdjustments.productId, productId))
+        .orderBy(desc(stockAdjustments.createdAt), desc(stockAdjustments.id));
+}
+
+export type StockAdjustment = Awaited<
+    ReturnType<typeof getStockAdjustments>
+>[number];
