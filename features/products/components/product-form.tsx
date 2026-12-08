@@ -52,42 +52,8 @@ function OptionalTag() {
 
 const initialState: ActionResult = { success: false, error: '' };
 
-interface ProductFormProps {
-  product?: Product;
-  mode?: 'create' | 'edit';
-  readOnly?: boolean;
-  /** Active product types, plus the one this product already has. */
-  productTypeOptions: ReferenceCodeOption[];
-}
-
-export function ProductForm({
-  product,
-  mode = 'create',
-  readOnly,
-  productTypeOptions,
-}: ProductFormProps) {
-  const serverAction = mode === 'edit' ? updateProduct : createProduct;
-  const isEdit = mode === 'edit';
-
-  async function actionWithToast(
-    _prevState: ActionResult,
-    formData: FormData,
-  ): Promise<ActionResult> {
-    const result = await serverAction(_prevState, formData);
-    if (result.success && isEdit) {
-      toast.success('Product updated successfully.');
-    } else if (!result.success && result.error) {
-      toast.error(result.error);
-    }
-    return result;
-  }
-
-  const [state, formAction, pending] = useActionState(
-    actionWithToast,
-    initialState,
-  );
-
-  const buildInitialValues = () => ({
+function productFormValues(product?: Product) {
+  return {
     itemNumber: product?.itemNumber ?? '',
     description: product?.description ?? '',
     unitSoldBy: product?.unitSoldBy ?? '',
@@ -113,7 +79,69 @@ export function ProductForm({
     isDiscontinued: product?.isDiscontinued ?? false,
     htsCode: product?.htsCode ?? '',
     leadTime: product?.leadTime ?? '',
-  });
+  };
+}
+
+interface ProductFormProps {
+  product?: Product;
+  mode?: 'create' | 'edit';
+  readOnly?: boolean;
+  /** Active product types, plus the one this product already has. */
+  productTypeOptions: ReferenceCodeOption[];
+  /**
+   * Creating a product by duplicating this one: the form starts with its
+   * details, but not what belongs to the original item alone — its item
+   * number, UPC, stock, and discontinued status.
+   */
+  copyOf?: Product;
+}
+
+export function ProductForm({
+  product,
+  mode = 'create',
+  readOnly,
+  productTypeOptions,
+  copyOf,
+}: ProductFormProps) {
+  const serverAction = mode === 'edit' ? updateProduct : createProduct;
+  const isEdit = mode === 'edit';
+
+  async function actionWithToast(
+    _prevState: ActionResult,
+    formData: FormData,
+  ): Promise<ActionResult> {
+    const result = await serverAction(_prevState, formData);
+    if (result.success && isEdit) {
+      toast.success('Product updated successfully.');
+    } else if (!result.success && result.error) {
+      toast.error(result.error);
+    }
+    return result;
+  }
+
+  const [state, formAction, pending] = useActionState(
+    actionWithToast,
+    initialState,
+  );
+
+  const buildInitialValues = () => {
+    const values = productFormValues(product ?? copyOf);
+    if (!copyOf) return values;
+    return {
+      ...values,
+      itemNumber: '',
+      upcNumber: '',
+      qtyInStock: '',
+      qtyCommitted: '',
+      qtyAvailable: '',
+      qtyOnOrder: '',
+      isDiscontinued: false,
+      // A new product can't take a retired type.
+      productType: productTypeOptions.some((o) => o.code === copyOf.productType)
+        ? copyOf.productType
+        : '',
+    };
+  };
 
   const [formValues, setFormValues] = useState(buildInitialValues);
   const [savedValues, setSavedValues] = useState(buildInitialValues);
@@ -183,6 +211,7 @@ export function ProductForm({
             onChange={handleChange}
             required
             maxLength={50}
+            autoFocus={!!copyOf}
           />
         </div>
         <div className="space-y-2 sm:col-span-2">

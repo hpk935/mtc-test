@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { parseIdParam } from '@/lib/params';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { findProductById } from '@/features/products/queries';
 import { ProductForm } from '@/features/products/components/product-form';
@@ -25,6 +25,7 @@ export default async function EditProductPage({
   }
 
   const productTypeOptions = await getProductTypeOptions(product.productType);
+  const isAdmin = session.role === 'admin';
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -34,19 +35,29 @@ export default async function EditProductPage({
           Back to Products
         </Link>
       </Button>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {product.description}
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Product {product.itemNumber}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {product.description}
+          </h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Product {product.itemNumber}
+          </p>
+        </div>
+        {isAdmin && (
+          <Button variant="outline" asChild>
+            <Link href={`/products/new?from=${product.productId}`}>
+              <Copy className="mr-2 size-4" />
+              Duplicate
+            </Link>
+          </Button>
+        )}
       </div>
       <ProductForm
         key={String(product.updatedAt)}
         product={product}
         mode="edit"
-        readOnly={session.role !== 'admin'}
+        readOnly={!isAdmin}
         productTypeOptions={productTypeOptions}
       />
     </div>
