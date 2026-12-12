@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import db from '@/lib/db';
 import { calculateDueDate, todayIso } from '@/lib/dates';
 import { roundCents } from '@/lib/utils';
@@ -428,13 +428,24 @@ export async function voidOrderRecord(orderNumber: string) {
 
 // --- Post to Invoice ---
 
+// The old system's counter reached 99607 in March 2004 and started again at
+// 10000. Those high numbers are still on file, the last dated 2004-03-31, so
+// new invoices carry on from the highest number dated after them. (87817 is
+// the lowest of the old numbers: the count is free until then.)
+const OLD_INVOICE_NUMBERS_ENDED = '2004-04-01';
+
 async function getMaxInvoiceNumber(): Promise<number> {
     const [result] = await db
         .select({
             maxNum: sql<number>`coalesce(max(cast(${invoices.invoiceNumber} as integer)), 0)`,
         })
         .from(invoices)
-        .where(sql`${invoices.invoiceNumber} ~ '^[0-9]+$'`);
+        .where(
+            and(
+                sql`${invoices.invoiceNumber} ~ '^[0-9]+$'`,
+                gte(invoices.invoiceDate, OLD_INVOICE_NUMBERS_ENDED),
+            ),
+        );
     return result?.maxNum ?? 0;
 }
 
