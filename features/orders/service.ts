@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, ne, sql } from 'drizzle-orm';
 import db from '@/lib/db';
 import { calculateDueDate, todayIso } from '@/lib/dates';
 import { roundCents } from '@/lib/utils';
@@ -463,6 +463,23 @@ export async function postOrderToInvoice(orderNumber: string) {
         return {
             success: false as const,
             error: 'Only open orders can be posted to invoice.',
+        };
+    }
+    // Some orders from the old system are still open though already billed.
+    const [billed] = await db
+        .select({ invoiceNumber: invoices.invoiceNumber })
+        .from(invoices)
+        .where(
+            and(
+                eq(invoices.orderNumber, orderNumber),
+                ne(invoices.invoiceStatus, 'voided'),
+            ),
+        )
+        .limit(1);
+    if (billed) {
+        return {
+            success: false as const,
+            error: `This order is already billed on invoice ${billed.invoiceNumber}.`,
         };
     }
 
