@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { COMPANY } from '@/lib/constants';
-import { invoicePages, totalsLines } from '../print-pages';
+import { invoicePages, packingListPages, totalsLines } from '../print-pages';
 import type { InvoicePrintData } from '../queries';
 
 type Invoice = InvoicePrintData['invoice'];
@@ -42,9 +43,25 @@ function InfoCell({
   );
 }
 
+/** Which sheet of how many, within the invoice or the packing list. */
+interface PageOf {
+  page: number;
+  pages: number;
+}
+
 /** Logo left, company centred on the page, invoice identity right, as on
- *  the pick list. */
-function Letterhead({ invoice }: { invoice: Invoice }) {
+ *  the pick list. The page number sits here, not in the bottom margin, so
+ *  the invoice and the packing list printed after it each count their own
+ *  pages. */
+function Letterhead({
+  invoice,
+  title,
+  pageOf,
+}: {
+  invoice: Invoice;
+  title: string;
+  pageOf: PageOf;
+}) {
   const isVoided = invoice.invoiceStatus === 'voided';
 
   return (
@@ -70,7 +87,7 @@ function Letterhead({ invoice }: { invoice: Invoice }) {
       </div>
       <div className="space-y-1.5 justify-self-end text-right text-xs text-gray-600">
         <p className="text-base leading-tight font-bold tracking-wide text-gray-900">
-          INVOICE
+          {title}
           {isVoided && (
             <span className="ml-2 rounded border-2 border-red-500 px-1.5 text-red-600">
               VOID
@@ -89,6 +106,9 @@ function Letterhead({ invoice }: { invoice: Invoice }) {
             <span className="font-medium">Customer No.:</span>{' '}
             {invoice.customerNumber}
           </p>
+          <p>
+            Page {pageOf.page} of {pageOf.pages}
+          </p>
         </div>
       </div>
     </header>
@@ -96,7 +116,13 @@ function Letterhead({ invoice }: { invoice: Invoice }) {
 }
 
 /** Everything above the line items, printed at the top of every page. */
-function InvoiceHeader({ invoice }: { invoice: Invoice }) {
+function InvoiceHeader({
+  invoice,
+  pageOf,
+}: {
+  invoice: Invoice;
+  pageOf: PageOf;
+}) {
   const salesperson =
     invoice.salespersonFirstName && invoice.salespersonLastName
       ? `${invoice.salespersonFirstName} ${invoice.salespersonLastName}`
@@ -104,40 +130,8 @@ function InvoiceHeader({ invoice }: { invoice: Invoice }) {
 
   return (
     <>
-      <Letterhead invoice={invoice} />
-
-      {/* Sold To & Ship To */}
-      <div className="mt-3 mb-4 grid grid-cols-2 gap-4 text-sm">
-        <div className="rounded border border-gray-200 p-3">
-          <h2 className="mb-1 text-xs font-semibold tracking-wider text-gray-400 uppercase">
-            Sold To
-          </h2>
-          <p className="font-medium">{invoice.customerName}</p>
-          {invoice.billingAddress1 && <p>{invoice.billingAddress1}</p>}
-          {invoice.billingAddress2 && <p>{invoice.billingAddress2}</p>}
-          {invoice.billingCity && (
-            <p>
-              {invoice.billingCity}, {invoice.billingStateCode}{' '}
-              {invoice.billingPostalCode}
-            </p>
-          )}
-          {invoice.mainPhone && (
-            <p className="text-gray-500">Tel: {invoice.mainPhone}</p>
-          )}
-        </div>
-        <div className="rounded border border-gray-200 p-3">
-          <h2 className="mb-1 text-xs font-semibold tracking-wider text-gray-400 uppercase">
-            Ship To
-          </h2>
-          <p className="font-medium">{invoice.shipToName}</p>
-          <p>{invoice.shipToAddress1}</p>
-          {invoice.shipToAddress2 && <p>{invoice.shipToAddress2}</p>}
-          <p>
-            {invoice.shipToCity}, {invoice.shipToStateCode}{' '}
-            {invoice.shipToPostalCode}
-          </p>
-        </div>
-      </div>
+      <Letterhead invoice={invoice} title="INVOICE" pageOf={pageOf} />
+      <Addresses invoice={invoice} />
 
       {/* Order details strip */}
       <div className="mb-4 grid grid-cols-6 divide-x divide-gray-200 rounded border border-gray-200 text-sm">
@@ -152,6 +146,77 @@ function InvoiceHeader({ invoice }: { invoice: Invoice }) {
           {invoice.termDescription ?? invoice.termCode}
         </InfoCell>
       </div>
+    </>
+  );
+}
+
+/** Sold To & Ship To, on the invoice and the packing list. */
+function Addresses({ invoice }: { invoice: Invoice }) {
+  return (
+    <div className="mt-3 mb-4 grid grid-cols-2 gap-4 text-sm">
+      <div className="rounded border border-gray-200 p-3">
+        <h2 className="mb-1 text-xs font-semibold tracking-wider text-gray-400 uppercase">
+          Sold To
+        </h2>
+        <p className="font-medium">{invoice.customerName}</p>
+        {invoice.billingAddress1 && <p>{invoice.billingAddress1}</p>}
+        {invoice.billingAddress2 && <p>{invoice.billingAddress2}</p>}
+        {invoice.billingCity && (
+          <p>
+            {invoice.billingCity}, {invoice.billingStateCode}{' '}
+            {invoice.billingPostalCode}
+          </p>
+        )}
+        {invoice.mainPhone && (
+          <p className="text-gray-500">Tel: {invoice.mainPhone}</p>
+        )}
+      </div>
+      <div className="rounded border border-gray-200 p-3">
+        <h2 className="mb-1 text-xs font-semibold tracking-wider text-gray-400 uppercase">
+          Ship To
+        </h2>
+        <p className="font-medium">{invoice.shipToName}</p>
+        <p>{invoice.shipToAddress1}</p>
+        {invoice.shipToAddress2 && <p>{invoice.shipToAddress2}</p>}
+        <p>
+          {invoice.shipToCity}, {invoice.shipToStateCode}{' '}
+          {invoice.shipToPostalCode}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Qty shipped (and ordered, when short), item number and description,
+ *  with pack and UPC under the description in small type. */
+function ItemCells({ item }: { item: InvoiceItem }) {
+  const unit = item.unitSoldBy ?? '';
+  const backordered = item.qtyOrdered - item.qtyShipped;
+
+  return (
+    <>
+      <td className="py-0.5 font-bold">
+        {item.qtyShipped} {unit}
+        {backordered > 0 && (
+          <span className="block text-[10px] leading-3 font-normal text-gray-500">
+            of {item.qtyOrdered} ordered
+          </span>
+        )}
+      </td>
+      <td className="py-0.5 font-mono font-medium">{item.itemNumber}</td>
+      <td className="py-0.5 pr-2">
+        <span>{item.description ?? '—'}</span>
+        <span className="block text-[10px] leading-3 text-gray-500">
+          {item.minQty && item.maxQty ? (
+            <span className="mr-3">
+              ( {item.minQty} {unit} / {item.maxQty} {unit} )
+            </span>
+          ) : null}
+          {item.upcNumber && (
+            <span className="font-mono">UPC {item.upcNumber}</span>
+          )}
+        </span>
+      </td>
     </>
   );
 }
@@ -175,37 +240,12 @@ function LineItemsTable({ items }: { items: InvoiceItem[] }) {
           // Discount is the net price that replaces the unit price.
           const netPrice =
             Number(item.discount) > 0 ? item.discount : item.unitPrice;
-          const unit = item.unitSoldBy ?? '';
-          const backordered = item.qtyOrdered - item.qtyShipped;
 
           return (
             <tr
               key={item.id}
               className="border-b border-gray-200 align-top even:bg-gray-50">
-              <td className="py-0.5 font-bold">
-                {item.qtyShipped} {unit}
-                {backordered > 0 && (
-                  <span className="block text-[10px] leading-3 font-normal text-gray-500">
-                    of {item.qtyOrdered} ordered
-                  </span>
-                )}
-              </td>
-              <td className="py-0.5 font-mono font-medium">
-                {item.itemNumber}
-              </td>
-              <td className="py-0.5 pr-2">
-                <span>{item.description ?? '—'}</span>
-                <span className="block text-[10px] leading-3 text-gray-500">
-                  {item.minQty && item.maxQty ? (
-                    <span className="mr-3">
-                      ( {item.minQty} {unit} / {item.maxQty} {unit} )
-                    </span>
-                  ) : null}
-                  {item.upcNumber && (
-                    <span className="font-mono">UPC {item.upcNumber}</span>
-                  )}
-                </span>
-              </td>
+              <ItemCells item={item} />
               <td className="py-0.5 text-right">{formatCurrency(netPrice)}</td>
               <td className="py-0.5 text-right font-medium">
                 {formatCurrency(item.lineTotal)}
@@ -215,6 +255,27 @@ function LineItemsTable({ items }: { items: InvoiceItem[] }) {
         })}
       </tbody>
     </table>
+  );
+}
+
+/** The shipping note and tracking number, when there are any. */
+function ShippingBox({ invoice }: { invoice: Invoice }) {
+  if (!invoice.shippingNote && !invoice.trackingNumber) return null;
+  return (
+    <div className="rounded border border-gray-200 p-2 text-sm">
+      {invoice.shippingNote && (
+        <p className="whitespace-pre-wrap">
+          <span className="font-semibold">Shipping:</span>{' '}
+          {invoice.shippingNote}
+        </p>
+      )}
+      {invoice.trackingNumber && (
+        <p>
+          <span className="font-semibold">Tracking:</span>{' '}
+          {invoice.trackingNumber}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -228,22 +289,7 @@ function InvoiceTotals({ invoice }: { invoice: Invoice }) {
 
   return (
     <div className="mt-3 space-y-3">
-      {(invoice.shippingNote || invoice.trackingNumber) && (
-        <div className="rounded border border-gray-200 p-2 text-sm">
-          {invoice.shippingNote && (
-            <p className="whitespace-pre-wrap">
-              <span className="font-semibold">Shipping:</span>{' '}
-              {invoice.shippingNote}
-            </p>
-          )}
-          {invoice.trackingNumber && (
-            <p>
-              <span className="font-semibold">Tracking:</span>{' '}
-              {invoice.trackingNumber}
-            </p>
-          )}
-        </div>
-      )}
+      <ShippingBox invoice={invoice} />
 
       <div className="grid grid-cols-5 items-start gap-4">
         <ul className="col-span-3 list-disc space-y-0.5 rounded border border-gray-200 p-2 pl-5 text-[10px] leading-snug text-gray-600">
@@ -327,27 +373,133 @@ function InvoiceTotals({ invoice }: { invoice: Invoice }) {
   );
 }
 
+/** The packing list's header: no salesman or terms, which are the
+ *  customer's accounts business, not their warehouse's. */
+function PackingListHeader({
+  invoice,
+  pageOf,
+}: {
+  invoice: Invoice;
+  pageOf: PageOf;
+}) {
+  return (
+    <>
+      <Letterhead invoice={invoice} title="PACKING LIST" pageOf={pageOf} />
+      <Addresses invoice={invoice} />
+      <div className="mb-4 grid grid-cols-4 divide-x divide-gray-200 rounded border border-gray-200 text-sm">
+        <InfoCell label="Order No.">{invoice.orderNumber}</InfoCell>
+        <InfoCell label="Order Date">{formatDate(invoice.orderDate)}</InfoCell>
+        <InfoCell label="Purchase Order No.">
+          {invoice.customerPoReference}
+        </InfoCell>
+        <InfoCell label="Freight">{invoice.freightTerm}</InfoCell>
+      </div>
+    </>
+  );
+}
+
+/** One page of the packing list: the invoice's lines without prices, and a
+ *  box on each for the customer's warehouse to check off. */
+function PackingListTable({ items }: { items: InvoiceItem[] }) {
+  return (
+    <table className="w-full border-collapse text-xs">
+      <thead>
+        <tr className="border-b-2 border-gray-800 text-left">
+          <th className="w-20 py-1 font-semibold">Qty Shipped</th>
+          <th className="w-16 py-1 font-semibold">Item No.</th>
+          <th className="py-1 font-semibold">Item Description</th>
+          <th className="w-16 py-1 text-center font-semibold">Received</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item) => (
+          <tr
+            key={item.id}
+            className="border-b border-gray-200 align-top even:bg-gray-50">
+            <ItemCells item={item} />
+            {/* Nothing to check off on a line that didn't ship. */}
+            <td className="py-0.5 text-center">
+              {item.qtyShipped > 0 && (
+                <span className="inline-block size-3.5 border border-gray-800 bg-white align-middle" />
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Under the packing list's last page: the shipping note, how many lines,
+ *  and a line for whoever receives it to sign. (Not a unit total: lines are
+ *  in different units.) */
+function PackingListFooter({
+  invoice,
+  items,
+}: {
+  invoice: Invoice;
+  items: InvoiceItem[];
+}) {
+  return (
+    <div className="mt-3 space-y-3">
+      <ShippingBox invoice={invoice} />
+      <p className="text-sm">
+        <span className="font-semibold">Total:</span> {items.length}{' '}
+        {items.length === 1 ? 'line' : 'lines'}
+      </p>
+      <div className="flex gap-6 pt-2 text-sm">
+        <p className="flex flex-1 items-end gap-2">
+          <span className="whitespace-nowrap">Received by</span>
+          <span className="flex-1 border-b border-gray-900" />
+        </p>
+        <p className="flex w-48 items-end gap-2">
+          <span>Date</span>
+          <span className="flex-1 border-b border-gray-900" />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const SHEET_CLASS =
+  'print-sheet min-h-264 break-after-page bg-white p-12 text-gray-900 shadow-sm ring-1 ring-gray-200 last:break-after-auto print:min-h-0 print:px-[4mm]! print:pt-0! print:pb-0! print:shadow-none print:ring-0';
+
 interface InvoicePrintSheetProps {
   data: InvoicePrintData;
 }
 
 /**
- * Each page is its own sheet: the whole header above that page's lines, so
- * every printed page reads on its own. The totals close the last page, and
- * pages are numbered in the bottom margin.
+ * The invoice, then its packing list: the same lines without prices, to
+ * pack in the shipment. Each page is its own sheet: the whole header above
+ * that page's lines, so every printed page reads on its own. The totals
+ * close the invoice's last page.
  */
 export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
   const { invoice, items } = data;
-  const pages = invoicePages(items, totalsLines(invoice));
+  const invoiceSheets = invoicePages(items, totalsLines(invoice));
+  const packingSheets = packingListPages(items, invoice);
+  // A voided invoice doesn't ship, so its packing list starts left out.
+  const [withPackingList, setWithPackingList] = useState(
+    invoice.invoiceStatus !== 'voided',
+  );
 
   return (
     <>
       {/* Print button — hidden on paper */}
-      <div className="sticky top-0 z-10 flex items-center justify-end border-b bg-white px-6 py-3 print:hidden">
+      <div className="sticky top-0 z-10 flex items-center justify-end gap-4 border-b bg-white px-6 py-3 print:hidden">
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={withPackingList}
+            onChange={(e) => setWithPackingList(e.target.checked)}
+            className="size-4"
+          />
+          Include packing list
+        </label>
         <button
           onClick={() => window.print()}
           className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800">
-          Print Invoice
+          {withPackingList ? 'Print Invoice & Packing List' : 'Print Invoice'}
         </button>
       </div>
 
@@ -357,17 +509,31 @@ export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
           start each sheet on a new page. */}
       <div className="overflow-x-auto bg-gray-100 px-4 py-6 print:overflow-visible print:bg-white print:p-0">
         <div className="mx-auto w-204 space-y-6 print:w-full print:space-y-0">
-          {pages.map((pageItems, pageIndex) => (
-            <div
-              key={pageIndex}
-              className="print-sheet print-invoice min-h-264 break-after-page bg-white p-12 text-gray-900 shadow-sm ring-1 ring-gray-200 last:break-after-auto print:min-h-0 print:px-[4mm]! print:pt-0! print:pb-0! print:shadow-none print:ring-0">
-              <InvoiceHeader invoice={invoice} />
+          {invoiceSheets.map((pageItems, pageIndex) => (
+            <div key={`invoice-${pageIndex}`} className={SHEET_CLASS}>
+              <InvoiceHeader
+                invoice={invoice}
+                pageOf={{ page: pageIndex + 1, pages: invoiceSheets.length }}
+              />
               <LineItemsTable items={pageItems} />
-              {pageIndex === pages.length - 1 && (
+              {pageIndex === invoiceSheets.length - 1 && (
                 <InvoiceTotals invoice={invoice} />
               )}
             </div>
           ))}
+          {withPackingList &&
+            packingSheets.map((pageItems, pageIndex) => (
+              <div key={`packing-${pageIndex}`} className={SHEET_CLASS}>
+                <PackingListHeader
+                  invoice={invoice}
+                  pageOf={{ page: pageIndex + 1, pages: packingSheets.length }}
+                />
+                <PackingListTable items={pageItems} />
+                {pageIndex === packingSheets.length - 1 && (
+                  <PackingListFooter invoice={invoice} items={items} />
+                )}
+              </div>
+            ))}
         </div>
       </div>
     </>

@@ -8,13 +8,24 @@
  */
 export const INVOICE_LINES_PER_PAGE = 16;
 
-interface InvoiceTotalsShape {
+interface ShippingShape {
+    shippingNote: string | null;
+    trackingNumber: string | null;
+}
+
+interface InvoiceTotalsShape extends ShippingShape {
     salesTaxAmount: string;
     creditAmount: string;
     amountPaid: string;
     creditApplied: string | number;
-    shippingNote: string | null;
-    trackingNumber: string | null;
+}
+
+/** Lines the shipping box takes: one per row plus its border, or none. */
+function shippingLines(invoice: ShippingShape): number {
+    const rows =
+        (invoice.shippingNote ? invoice.shippingNote.split('\n').length : 0) +
+        (invoice.trackingNumber ? 1 : 0);
+    return rows > 0 ? rows + 1 : 0;
 }
 
 /**
@@ -34,12 +45,7 @@ export function totalsLines(invoice: InvoiceTotalsShape): number {
     // Sales Amount, Freight and Total.
     const totals = 4 + optionalRows + (amountPaid > 0 ? 1 : 0);
 
-    const shippingRows =
-        (invoice.shippingNote ? invoice.shippingNote.split('\n').length : 0) +
-        (invoice.trackingNumber ? 1 : 0);
-    const shipping = shippingRows > 0 ? shippingRows + 1 : 0;
-
-    return Math.max(5, totals) + shipping;
+    return Math.max(5, totals) + shippingLines(invoice);
 }
 
 /**
@@ -60,4 +66,13 @@ export function invoicePages<T>(lines: T[], reservedLines: number): T[][] {
     }
     pages.push(lines.slice(start));
     return pages;
+}
+
+/**
+ * The packing list's lines split into printed pages, as the invoice's are.
+ * Its last page keeps 3 lines for the line and unit count and the
+ * received-by line, and room for the shipping box.
+ */
+export function packingListPages<T>(lines: T[], invoice: ShippingShape): T[][] {
+    return invoicePages(lines, 3 + shippingLines(invoice));
 }
