@@ -70,9 +70,9 @@ export function invoicePages<T>(lines: T[], reservedLines: number): T[][] {
 
 /**
  * The packing list's lines split into printed pages, as the invoice's are.
- * Its last page keeps 3 lines for the line and unit count and the
- * received-by line, and room for the shipping box.
+ * Its last page keeps 2 lines for the line count, and room for the
+ * shipping box.
  */
 export function packingListPages<T>(lines: T[], invoice: ShippingShape): T[][] {
-    return invoicePages(lines, 3 + shippingLines(invoice));
+    return invoicePages(lines, 2 + shippingLines(invoice));
 }

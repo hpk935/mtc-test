@@ -398,9 +398,8 @@ function PackingListTable({ items }: { items: InvoiceItem[] }) {
   );
 }
 
-/** Under the packing list's last page: the shipping note, how many lines,
- *  and a line for whoever receives it to sign. (Not a unit total: lines are
- *  in different units.) */
+/** Under the packing list's last page: the shipping note and how many
+ *  lines. (Not a unit total: lines are in different units.) */
 function PackingListFooter({
   invoice,
   items,
@@ -415,16 +414,6 @@ function PackingListFooter({
         <span className="font-semibold">Total:</span> {items.length}{' '}
         {items.length === 1 ? 'line' : 'lines'}
       </p>
-      <div className="flex gap-6 pt-2 text-sm">
-        <p className="flex flex-1 items-end gap-2">
-          <span className="whitespace-nowrap">Received by</span>
-          <span className="flex-1 border-b border-gray-900" />
-        </p>
-        <p className="flex w-48 items-end gap-2">
-          <span>Date</span>
-          <span className="flex-1 border-b border-gray-900" />
-        </p>
-      </div>
     </div>
   );
 }
