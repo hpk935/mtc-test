@@ -13,6 +13,9 @@ import { InvoiceDetailView } from '@/features/invoices/components/invoice-detail
 import { requirePermission } from '@/lib/auth';
 import type { InvoiceStatus } from '@/features/invoices/constants';
 
+const PRINT_BUTTON_CLASS =
+  'border-primary text-primary hover:bg-primary/5 hover:text-primary/80 dark:border-primary-accent/60 dark:text-primary-accent dark:hover:bg-primary-accent/10 dark:hover:text-primary-accent';
+
 export default async function InvoiceDetailPage({
   params,
   searchParams,
@@ -65,16 +68,34 @@ export default async function InvoiceDetailPage({
             {invoice.customerName} &middot; {invoice.invoiceDate}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-primary text-primary hover:bg-primary/5 hover:text-primary/80 dark:border-primary-accent/60 dark:text-primary-accent dark:hover:bg-primary-accent/10 dark:hover:text-primary-accent"
-          asChild>
-          <Link href={`/invoices/${invoiceNumber}/print`} target="_blank">
-            <Printer className="mr-2 size-4" />
-            Print Invoice
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className={PRINT_BUTTON_CLASS}
+            asChild>
+            <Link href={`/invoices/${invoiceNumber}/print`} target="_blank">
+              <Printer className="mr-2 size-4" />
+              Print Invoice
+            </Link>
+          </Button>
+          {/* The packing list goes in the shipment; a voided invoice doesn't
+              ship. */}
+          {invoice.invoiceStatus !== 'voided' && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={PRINT_BUTTON_CLASS}
+              asChild>
+              <Link
+                href={`/invoices/${invoiceNumber}/packing-list`}
+                target="_blank">
+                <Printer className="mr-2 size-4" />
+                Print Packing List
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
       <InvoiceDetailView
         invoice={invoice}

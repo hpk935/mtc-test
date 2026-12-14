@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { COMPANY } from '@/lib/constants';
 import { invoicePages, packingListPages, totalsLines } from '../print-pages';
 import type { InvoicePrintData } from '../queries';
@@ -43,25 +42,9 @@ function InfoCell({
   );
 }
 
-/** Which sheet of how many, within the invoice or the packing list. */
-interface PageOf {
-  page: number;
-  pages: number;
-}
-
 /** Logo left, company centred on the page, invoice identity right, as on
- *  the pick list. The page number sits here, not in the bottom margin, so
- *  the invoice and the packing list printed after it each count their own
- *  pages. */
-function Letterhead({
-  invoice,
-  title,
-  pageOf,
-}: {
-  invoice: Invoice;
-  title: string;
-  pageOf: PageOf;
-}) {
+ *  the pick list. */
+function Letterhead({ invoice, title }: { invoice: Invoice; title: string }) {
   const isVoided = invoice.invoiceStatus === 'voided';
 
   return (
@@ -106,9 +89,6 @@ function Letterhead({
             <span className="font-medium">Customer No.:</span>{' '}
             {invoice.customerNumber}
           </p>
-          <p>
-            Page {pageOf.page} of {pageOf.pages}
-          </p>
         </div>
       </div>
     </header>
@@ -116,13 +96,7 @@ function Letterhead({
 }
 
 /** Everything above the line items, printed at the top of every page. */
-function InvoiceHeader({
-  invoice,
-  pageOf,
-}: {
-  invoice: Invoice;
-  pageOf: PageOf;
-}) {
+function InvoiceHeader({ invoice }: { invoice: Invoice }) {
   const salesperson =
     invoice.salespersonFirstName && invoice.salespersonLastName
       ? `${invoice.salespersonFirstName} ${invoice.salespersonLastName}`
@@ -130,7 +104,7 @@ function InvoiceHeader({
 
   return (
     <>
-      <Letterhead invoice={invoice} title="INVOICE" pageOf={pageOf} />
+      <Letterhead invoice={invoice} title="INVOICE" />
       <Addresses invoice={invoice} />
 
       {/* Order details strip */}
@@ -375,16 +349,10 @@ function InvoiceTotals({ invoice }: { invoice: Invoice }) {
 
 /** The packing list's header: no salesman or terms, which are the
  *  customer's accounts business, not their warehouse's. */
-function PackingListHeader({
-  invoice,
-  pageOf,
-}: {
-  invoice: Invoice;
-  pageOf: PageOf;
-}) {
+function PackingListHeader({ invoice }: { invoice: Invoice }) {
   return (
     <>
-      <Letterhead invoice={invoice} title="PACKING LIST" pageOf={pageOf} />
+      <Letterhead invoice={invoice} title="PACKING LIST" />
       <Addresses invoice={invoice} />
       <div className="mb-4 grid grid-cols-4 divide-x divide-gray-200 rounded border border-gray-200 text-sm">
         <InfoCell label="Order No.">{invoice.orderNumber}</InfoCell>
@@ -461,81 +429,99 @@ function PackingListFooter({
   );
 }
 
-const SHEET_CLASS =
-  'print-sheet min-h-264 break-after-page bg-white p-12 text-gray-900 shadow-sm ring-1 ring-gray-200 last:break-after-auto print:min-h-0 print:px-[4mm]! print:pt-0! print:pb-0! print:shadow-none print:ring-0';
+/**
+ * The print toolbar and one fixed letter-size sheet (8.5 x 11in) per page,
+ * so mobile sees the real paper proportions and scrolls horizontally if
+ * needed. Print overrides remove the size/border and start each sheet on a
+ * new page. `sheetClass` names the page style the print CSS numbers.
+ */
+function PrintSheets({
+  buttonLabel,
+  sheetClass,
+  pages,
+}: {
+  buttonLabel: string;
+  sheetClass: string;
+  pages: React.ReactNode[];
+}) {
+  return (
+    <>
+      {/* Print button — hidden on paper */}
+      <div className="sticky top-0 z-10 flex items-center justify-end border-b bg-white px-6 py-3 print:hidden">
+        <button
+          onClick={() => window.print()}
+          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800">
+          {buttonLabel}
+        </button>
+      </div>
 
-interface InvoicePrintSheetProps {
+      <div className="overflow-x-auto bg-gray-100 px-4 py-6 print:overflow-visible print:bg-white print:p-0">
+        <div className="mx-auto w-204 space-y-6 print:w-full print:space-y-0">
+          {pages.map((page, pageIndex) => (
+            <div
+              key={pageIndex}
+              className={`print-sheet ${sheetClass} min-h-264 break-after-page bg-white p-12 text-gray-900 shadow-sm ring-1 ring-gray-200 last:break-after-auto print:min-h-0 print:px-[4mm]! print:pt-0! print:pb-0! print:shadow-none print:ring-0`}>
+              {page}
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+interface PrintSheetProps {
   data: InvoicePrintData;
 }
 
 /**
- * The invoice, then its packing list: the same lines without prices, to
- * pack in the shipment. Each page is its own sheet: the whole header above
- * that page's lines, so every printed page reads on its own. The totals
- * close the invoice's last page.
+ * Each page is its own sheet: the whole header above that page's lines, so
+ * every printed page reads on its own. The totals close the last page, and
+ * pages are numbered in the bottom margin.
  */
-export function InvoicePrintSheet({ data }: InvoicePrintSheetProps) {
+export function InvoicePrintSheet({ data }: PrintSheetProps) {
   const { invoice, items } = data;
-  const invoiceSheets = invoicePages(items, totalsLines(invoice));
-  const packingSheets = packingListPages(items, invoice);
-  // A voided invoice doesn't ship, so its packing list starts left out.
-  const [withPackingList, setWithPackingList] = useState(
-    invoice.invoiceStatus !== 'voided',
-  );
+  const pages = invoicePages(items, totalsLines(invoice));
 
   return (
-    <>
-      {/* Print button — hidden on paper */}
-      <div className="sticky top-0 z-10 flex items-center justify-end gap-4 border-b bg-white px-6 py-3 print:hidden">
-        <label className="flex items-center gap-2 text-sm text-gray-700">
-          <input
-            type="checkbox"
-            checked={withPackingList}
-            onChange={(e) => setWithPackingList(e.target.checked)}
-            className="size-4"
-          />
-          Include packing list
-        </label>
-        <button
-          onClick={() => window.print()}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800">
-          {withPackingList ? 'Print Invoice & Packing List' : 'Print Invoice'}
-        </button>
-      </div>
+    <PrintSheets
+      buttonLabel="Print Invoice"
+      sheetClass="print-invoice"
+      pages={pages.map((pageItems, pageIndex) => (
+        <>
+          <InvoiceHeader invoice={invoice} />
+          <LineItemsTable items={pageItems} />
+          {pageIndex === pages.length - 1 && (
+            <InvoiceTotals invoice={invoice} />
+          )}
+        </>
+      ))}
+    />
+  );
+}
 
-      {/* Printable content — one fixed letter-size sheet (8.5 x 11in) per
-          page, so mobile sees the real paper proportions and scrolls
-          horizontally if needed. Print overrides remove the size/border and
-          start each sheet on a new page. */}
-      <div className="overflow-x-auto bg-gray-100 px-4 py-6 print:overflow-visible print:bg-white print:p-0">
-        <div className="mx-auto w-204 space-y-6 print:w-full print:space-y-0">
-          {invoiceSheets.map((pageItems, pageIndex) => (
-            <div key={`invoice-${pageIndex}`} className={SHEET_CLASS}>
-              <InvoiceHeader
-                invoice={invoice}
-                pageOf={{ page: pageIndex + 1, pages: invoiceSheets.length }}
-              />
-              <LineItemsTable items={pageItems} />
-              {pageIndex === invoiceSheets.length - 1 && (
-                <InvoiceTotals invoice={invoice} />
-              )}
-            </div>
-          ))}
-          {withPackingList &&
-            packingSheets.map((pageItems, pageIndex) => (
-              <div key={`packing-${pageIndex}`} className={SHEET_CLASS}>
-                <PackingListHeader
-                  invoice={invoice}
-                  pageOf={{ page: pageIndex + 1, pages: packingSheets.length }}
-                />
-                <PackingListTable items={pageItems} />
-                {pageIndex === packingSheets.length - 1 && (
-                  <PackingListFooter invoice={invoice} items={items} />
-                )}
-              </div>
-            ))}
-        </div>
-      </div>
-    </>
+/**
+ * The invoice's lines without prices, to pack in the shipment for the
+ * customer's warehouse to check off. Laid out as the invoice is, one sheet
+ * per page, numbered in the bottom margin.
+ */
+export function PackingListPrintSheet({ data }: PrintSheetProps) {
+  const { invoice, items } = data;
+  const pages = packingListPages(items, invoice);
+
+  return (
+    <PrintSheets
+      buttonLabel="Print Packing List"
+      sheetClass="print-packing-list"
+      pages={pages.map((pageItems, pageIndex) => (
+        <>
+          <PackingListHeader invoice={invoice} />
+          <PackingListTable items={pageItems} />
+          {pageIndex === pages.length - 1 && (
+            <PackingListFooter invoice={invoice} items={items} />
+          )}
+        </>
+      ))}
+    />
   );
 }
