@@ -58,6 +58,7 @@ export async function getProducts({
                 productType: products.productType,
                 casePrice: products.casePrice,
                 minimumPackPrice: products.minimumPackPrice,
+                landedCost: products.landedCost,
                 caseWeight: products.caseWeight,
                 maxQty: products.maxQty,
                 qtyInStock: products.qtyInStock,

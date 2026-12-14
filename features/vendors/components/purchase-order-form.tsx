@@ -62,9 +62,10 @@ function OptionalTag() {
   );
 }
 
-// Item # | New | Description | Qty | Unit Cost | Line Total | remove
+// Item # | New | Description | Landed Cost | Qty | Unit Cost | Line Total
+// | remove
 const LINE_GRID =
-  'grid grid-cols-[minmax(120px,1fr)_40px_minmax(160px,2fr)_88px_104px_104px_36px] gap-3';
+  'grid grid-cols-[minmax(120px,1fr)_40px_minmax(160px,2fr)_96px_88px_104px_104px_36px] gap-3';
 
 type Line = PurchaseOrderLine;
 
@@ -206,6 +207,7 @@ function PurchaseOrderFormFields({
       itemNumber: p.itemNumber,
       description: p.description,
       unitCost: '',
+      landedCost: p.landedCost,
     });
   }
 
@@ -445,12 +447,13 @@ function PurchaseOrderFormFields({
         </div>
 
         <LineItemsScrollArea
-          contentClassName="min-w-185"
+          contentClassName="min-w-210"
           header={
             <div className={`${LINE_GRID} text-sm font-medium`}>
               <span>Item Number</span>
               <span className="text-center">New</span>
               <span>Description</span>
+              <span className="text-right">Landed Cost</span>
               <span className="text-right">Qty</span>
               <span className="text-right">Unit Cost</span>
               <span className="text-right">Total</span>
@@ -459,7 +462,7 @@ function PurchaseOrderFormFields({
           }
           footer={
             <div className={`${LINE_GRID} text-sm font-medium`}>
-              <span className="col-span-5 text-right">Subtotal</span>
+              <span className="col-span-6 text-right">Subtotal</span>
               <span className="text-right tabular-nums">
                 {formatCurrency(subtotal)}
               </span>
@@ -480,6 +483,7 @@ function PurchaseOrderFormFields({
                       productId: null,
                       itemNumber: '',
                       description: '',
+                      landedCost: '',
                     })
                   }
                   onSelect={(p) => pickProduct(l.key, p)}
@@ -499,6 +503,14 @@ function PurchaseOrderFormFields({
 
                 <span className="text-muted-foreground truncate text-sm">
                   {l.description || '—'}
+                </span>
+
+                {/* The product's cost from its product page, to cost the
+                    line against. A cost never filled in shows as a dash. */}
+                <span className="text-muted-foreground text-right text-sm tabular-nums">
+                  {Number(l.landedCost) > 0
+                    ? formatCurrency(Number(l.landedCost))
+                    : '—'}
                 </span>
 
                 <Input

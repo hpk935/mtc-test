@@ -62,6 +62,7 @@ export default async function EditPurchaseOrderPage({
             qtyOrdered: i.qtyOrdered,
             unitCost: i.unitCost,
             isNew: i.isNew,
+            landedCost: i.landedCost,
           })),
         }}
       />

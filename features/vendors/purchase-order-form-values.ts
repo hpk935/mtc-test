@@ -15,6 +15,10 @@ export const purchaseOrderLineSchema = z.object({
     unitCost: z.string(),
     // Drafts kept before lines could be marked new restore as not new.
     isNew: z.boolean().default(false),
+    // The product's Landed Cost, shown beside the line as a costing
+    // reference; not saved on the PO. '' until a product is picked, and in
+    // drafts kept before lines showed it.
+    landedCost: z.string().default(''),
 });
 export type PurchaseOrderLine = z.infer<typeof purchaseOrderLineSchema>;
 
@@ -51,6 +55,7 @@ export type ExistingPurchaseOrder = {
         qtyOrdered: number;
         unitCost: string;
         isNew: boolean;
+        landedCost: string;
     }[];
 };
 
@@ -63,6 +68,7 @@ export function emptyPurchaseOrderLine(): PurchaseOrderLine {
         qtyOrdered: 0,
         unitCost: '',
         isNew: false,
+        landedCost: '',
     };
 }
 
@@ -96,6 +102,7 @@ export function initialPurchaseOrderFormValues(
                   qtyOrdered: i.qtyOrdered,
                   unitCost: i.unitCost,
                   isNew: i.isNew,
+                  landedCost: i.landedCost,
               }))
             : [emptyPurchaseOrderLine()],
     };
@@ -112,8 +119,9 @@ function amount(value: string): number {
 
 /**
  * What saving the form would store, as a string: equal snapshots mean there's
- * nothing to save. Leaves out descriptions and the lines' internal keys, so
- * the same saved purchase order always gives the same snapshot.
+ * nothing to save. Leaves out descriptions, landed costs and the lines'
+ * internal keys, so the same saved purchase order always gives the same
+ * snapshot.
  */
 export function purchaseOrderFormSnapshot(
     values: PurchaseOrderFormValues,
@@ -163,12 +171,27 @@ export function purchaseOrderFormDraft(
         : values;
 }
 
-/** The form's values from a draft kept by `purchaseOrderFormDraft`. */
+/**
+ * The form's values from a draft kept by `purchaseOrderFormDraft`. A line
+ * for a product on the saved purchase order shows the landed cost the
+ * product has now, not the one it had when the draft was kept.
+ */
 export function purchaseOrderFormFromDraft(
     draft: PurchaseOrderFormValues,
     baseline: PurchaseOrderFormValues,
 ): PurchaseOrderFormValues {
-    return draft.orderDate === ''
-        ? { ...draft, orderDate: baseline.orderDate }
-        : draft;
+    const costNow = new Map(
+        baseline.lines.map((l) => [l.productId, l.landedCost]),
+    );
+    const lines = draft.lines.map((l) =>
+        l.productId !== null && costNow.has(l.productId)
+            ? { ...l, landedCost: costNow.get(l.productId)! }
+            : l,
+    );
+    return {
+        ...draft,
+        orderDate:
+            draft.orderDate === '' ? baseline.orderDate : draft.orderDate,
+        lines,
+    };
 }

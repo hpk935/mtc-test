@@ -219,8 +219,14 @@ export async function findPurchaseOrderById(id: number) {
             unitCost: purchaseOrderItems.unitCost,
             lineTotal: purchaseOrderItems.lineTotal,
             isNew: purchaseOrderItems.isNew,
+            // The product's cost now, for the edit form's reference.
+            landedCost: products.landedCost,
         })
         .from(purchaseOrderItems)
+        .innerJoin(
+            products,
+            eq(purchaseOrderItems.productId, products.productId),
+        )
         .where(eq(purchaseOrderItems.purchaseOrderId, id))
         .orderBy(asc(purchaseOrderItems.id));
 
