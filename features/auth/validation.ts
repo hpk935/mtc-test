@@ -1,5 +1,4 @@
 import { z } from 'zod/v4';
-import { USER_ROLES } from '@/features/users/constants';
 
 const emailSchema = z
     .string()
@@ -18,14 +17,6 @@ export const loginSchema = z.object({
     password: passwordSchema,
 });
 
-export const registerSchema = z.object({
-    email: emailSchema,
-    password: passwordSchema,
-    firstName: z.string().trim().min(1, 'First name is required').max(100),
-    lastName: z.string().trim().min(1, 'Last name is required').max(100),
-    role: z.enum(USER_ROLES).default('employee'),
-});
-
 export const changePasswordSchema = z.object({
     email: emailSchema,
     currentPassword: passwordSchema,
@@ -33,5 +24,4 @@ export const changePasswordSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
-export type RegisterInput = z.infer<typeof registerSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

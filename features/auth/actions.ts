@@ -5,7 +5,6 @@ import { eq } from 'drizzle-orm';
 import db from '@/lib/db';
 import { users } from '@/features/users/schema';
 import { findUserByEmail } from '@/features/users/queries';
-import { getNextEmployeeId } from '@/features/users/queries';
 import type { ActionResult } from '@/types';
 import {
     hashPassword,
@@ -16,7 +15,6 @@ import {
 } from './service';
 import {
     loginSchema,
-    registerSchema,
     changePasswordSchema,
 } from './validation';
 
@@ -54,44 +52,6 @@ export async function login(
 
     await setSessionCookie(token);
     redirect('/');
-}
-
-export async function register(
-    _prevState: ActionResult,
-    formData: FormData,
-): Promise<ActionResult> {
-    const raw = Object.fromEntries(formData);
-    const parsed = registerSchema.safeParse(raw);
-    if (!parsed.success) {
-        return {
-            success: false,
-            error: 'Please check all fields and try again.',
-        };
-    }
-
-    const { email, password, firstName, lastName, role } = parsed.data;
-
-    const existing = await findUserByEmail(email);
-    if (existing) {
-        return {
-            success: false,
-            error: 'A user with this email already exists.',
-        };
-    }
-
-    const passwordHash = await hashPassword(password);
-    const employeeId = await getNextEmployeeId();
-
-    await db.insert(users).values({
-        employeeId,
-        email,
-        passwordHash,
-        firstName,
-        lastName,
-        role,
-    });
-
-    return { success: true, data: undefined };
 }
 
 export async function logout(): Promise<void> {
