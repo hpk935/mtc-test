@@ -1,17 +1,11 @@
 'use client';
 
-import { useCallback, useState } from 'react';
 import { LoginForm } from '@/features/auth/components/login-form';
-import { ChangePasswordForm } from '@/features/auth/components/change-password-form';
 
+// Change Password is switched off for now: without onChangePassword the login
+// form hides its button. To turn it back on, render ChangePasswordForm
+// (features/auth/components/change-password-form.tsx) for a 'change-password'
+// view and pass onChangePassword to switch to it.
 export default function LoginPage() {
-  const [view, setView] = useState<'login' | 'change-password'>('login');
-
-  const handleBack = useCallback(() => setView('login'), []);
-
-  if (view === 'change-password') {
-    return <ChangePasswordForm onBack={handleBack} />;
-  }
-
-  return <LoginForm onChangePassword={() => setView('change-password')} />;
+  return <LoginForm />;
 }

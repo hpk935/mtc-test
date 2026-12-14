@@ -1,14 +1,14 @@
 // scripts/create-admin.ts: create the first admin on a database that already
 // has users (the legacy employee import leaves nobody who can sign in).
 //
-//   npx tsx scripts/create-admin.ts --db local --email administrator@mtc.com --password <temp>
-//   npx tsx scripts/create-admin.ts --db prod  --email administrator@mtc.com --password <temp>
+//   npx tsx scripts/create-admin.ts --db local --email admin@mtc.com --password <temp>
+//   npx tsx scripts/create-admin.ts --db prod  --email admin@mtc.com --password <temp>
 //
 // --db local writes to DATABASE_URL in .env.development.local (what `next dev`
 // uses); --db prod to DATABASE_URL in .env.local (the live site's database).
 // Employee ID defaults to ADMIN (E01 and up are legacy employees). An existing
 // ADMIN is left alone unless --reset-password is given. Change the temporary
-// password after the first sign-in (login page > Change password).
+// password after the first sign-in (Users > ADMIN > reset password).
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -71,7 +71,7 @@ async function main() {
             ? `Created admin ${values['employee-id']} (${values.email.toLowerCase()}).`
             : `Reset the password of ${values['employee-id']} and made it an active admin.`,
     );
-    console.log('Sign in, then change the temporary password.');
+    console.log('Sign in, then replace the temporary password (Users > ADMIN > reset password).');
 }
 
 main().then(
