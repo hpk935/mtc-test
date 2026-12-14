@@ -19,7 +19,8 @@ import {
   USER_ROLES,
   PERMISSIONS,
   ROLE_LABEL,
-  DEFAULT_PERMISSIONS,
+  startingPermissions,
+  SHOW_PERMISSIONS_UI,
 } from '../constants';
 import type { Permission, UserRole } from '../constants';
 import type { UserListItem } from '../queries';
@@ -92,18 +93,15 @@ export function UserForm({ user }: UserFormProps) {
     error: '',
   } as ActionResult);
 
-  const initialRole: UserRole = (user?.role as UserRole) ?? 'employee';
+  // With roles and permissions hidden, every new user is an admin.
+  const initialRole: UserRole =
+    (user?.role as UserRole) ?? (SHOW_PERMISSIONS_UI ? 'employee' : 'admin');
   // On create, seed checkboxes from the role's default permissions.
-  // On edit, seed from the user's saved permissions — but if the saved list
-  // is empty/null (legacy records), fall back to the role's defaults so the
-  // admin can see and persist a sensible starting set.
-  const savedPermissions = user?.permissions ?? [];
-  const defaultPermissions =
-    isEdit && savedPermissions.length > 0
-      ? savedPermissions
-      : DEFAULT_PERMISSIONS[initialRole];
+  // On edit, seed from the user's saved permissions (role defaults if none
+  // are saved, so the admin can see and persist a sensible starting set).
+  const startingPerms = startingPermissions(initialRole, user);
   const [selectedPerms, setSelectedPerms] = useState<Set<Permission>>(
-    new Set(defaultPermissions),
+    new Set(startingPerms),
   );
 
   // Track form field values for dirty detection in edit mode
@@ -118,10 +116,10 @@ export function UserForm({ user }: UserFormProps) {
   function handleRoleChange(value: string) {
     const nextRole = value as UserRole;
     setFormValues((prev) => ({ ...prev, role: nextRole }));
-    // Reset checkbox selections to the new role's defaults so the form
-    // mirrors what `DEFAULT_PERMISSIONS` says for that role. The user can
-    // still tick/untick individual boxes afterwards.
-    setSelectedPerms(new Set(DEFAULT_PERMISSIONS[nextRole]));
+    // Reset checkbox selections to the new role's defaults, or back to the
+    // user's own saved set when switching back to their saved role. The
+    // user can still tick/untick individual boxes afterwards.
+    setSelectedPerms(new Set(startingPermissions(nextRole, user)));
   }
 
   const isDirty = isEdit
@@ -131,7 +129,7 @@ export function UserForm({ user }: UserFormProps) {
       formValues.role !== (user?.role ?? 'employee') ||
       formValues.isActive !== String(user?.isActive ?? true) ||
       (() => {
-        const orig = new Set(defaultPermissions);
+        const orig = new Set(startingPerms);
         if (selectedPerms.size !== orig.size) return true;
         for (const p of selectedPerms) if (!orig.has(p)) return true;
         return false;
@@ -242,25 +240,27 @@ export function UserForm({ user }: UserFormProps) {
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="role">Role</Label>
-            {/* Hidden input drives FormData. Radix Select's `name` prop
-                renders a hidden native <select> that silently falls back to
-                the first <option> when value is '', bypassing validation. */}
-            <input type="hidden" name="role" value={formValues.role} />
-            <Select value={formValues.role} onValueChange={handleRoleChange}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {USER_ROLES.map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {/* Hidden input drives FormData. Radix Select's `name` prop
+              renders a hidden native <select> that silently falls back to
+              the first <option> when value is '', bypassing validation. */}
+          <input type="hidden" name="role" value={formValues.role} />
+          {SHOW_PERMISSIONS_UI && (
+            <div className="space-y-2">
+              <Label htmlFor="role">Role</Label>
+              <Select value={formValues.role} onValueChange={handleRoleChange}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {USER_ROLES.map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {ROLE_LABEL[role]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {isEdit && (
             <div className="space-y-2">
@@ -288,47 +288,57 @@ export function UserForm({ user }: UserFormProps) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Permissions</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {Object.entries(PERMISSION_GROUPS).map(([key, group]) => {
-            const viewPerm = getViewPerm(key);
-            const hasView = selectedPerms.has(viewPerm);
+      {/* Permissions UI is hidden (SHOW_PERMISSIONS_UI). Post what's stored
+          unchanged on edit, so saving neither wipes nor quietly grants
+          permissions; a new user gets the role defaults. */}
+      {!SHOW_PERMISSIONS_UI &&
+        (isEdit ? (user.permissions ?? []) : [...selectedPerms]).map((perm) => (
+          <input key={perm} type="hidden" name="permissions" value={perm} />
+        ))}
 
-            return (
-              <div key={key}>
-                <h4 className="mb-3 text-sm font-medium">{group.label}</h4>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {group.permissions.map((perm) => {
-                    const isView = perm === viewPerm;
-                    const disabled = !isView && !hasView;
+      {SHOW_PERMISSIONS_UI && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Permissions</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {Object.entries(PERMISSION_GROUPS).map(([key, group]) => {
+              const viewPerm = getViewPerm(key);
+              const hasView = selectedPerms.has(viewPerm);
 
-                    return (
-                      <label
-                        key={perm}
-                        className={`flex items-center gap-2 text-sm ${disabled ? 'text-muted-foreground/50' : ''}`}>
-                        <Checkbox
-                          name="permissions"
-                          value={perm}
-                          checked={selectedPerms.has(perm)}
-                          disabled={disabled}
-                          onCheckedChange={(checked) =>
-                            togglePermission(perm, checked === true)
-                          }
-                        />
-                        {formatPermissionLabel(perm)}
-                      </label>
-                    );
-                  })}
+              return (
+                <div key={key}>
+                  <h4 className="mb-3 text-sm font-medium">{group.label}</h4>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {group.permissions.map((perm) => {
+                      const isView = perm === viewPerm;
+                      const disabled = !isView && !hasView;
+
+                      return (
+                        <label
+                          key={perm}
+                          className={`flex items-center gap-2 text-sm ${disabled ? 'text-muted-foreground/50' : ''}`}>
+                          <Checkbox
+                            name="permissions"
+                            value={perm}
+                            checked={selectedPerms.has(perm)}
+                            disabled={disabled}
+                            onCheckedChange={(checked) =>
+                              togglePermission(perm, checked === true)
+                            }
+                          />
+                          {formatPermissionLabel(perm)}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <Separator className="mt-4" />
                 </div>
-                <Separator className="mt-4" />
-              </div>
-            );
-          })}
-        </CardContent>
-      </Card>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex justify-end gap-3">
         <Button type="submit" disabled={isPending || (isEdit && !isDirty)}>

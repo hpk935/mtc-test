@@ -7,9 +7,7 @@ export function UsersHeader({ isAdmin }: { isAdmin: boolean }) {
     <div className="flex items-center justify-between">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Users</h1>
-        <p className="text-muted-foreground text-sm">
-          Manage employee accounts, roles, and permissions.
-        </p>
+        <p className="text-muted-foreground text-sm">Manage user accounts.</p>
       </div>
       {isAdmin && (
         <Button asChild>

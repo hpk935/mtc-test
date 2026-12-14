@@ -18,7 +18,7 @@ export default async function NewUserPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">New User</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Create a new employee account.
+          Create a new user account.
         </p>
       </div>
       <UserForm />
